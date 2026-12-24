@@ -1,0 +1,19 @@
+# 编译产物
+bin/
+obj/
+/build/
+/dist/
+*.user
+*.suo
+.vs/
+
+# 打包产物
+*.zip
+Yomi-Setup-*.exe
+*.mp4
+*.png
+
+# 调试/验证产物
+.screenshots/
+*.log
+*.pdb

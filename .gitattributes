@@ -1,0 +1,8 @@
+# Windows 项目:文本文件统一用 CRLF 检出。
+# 批处理(.cmd/.bat)必须是 CRLF,否则 cmd 解析带括号的语句块时会出错。
+* text=auto eol=crlf
+
+*.ico binary
+*.png binary
+*.zip binary
+*.exe binary

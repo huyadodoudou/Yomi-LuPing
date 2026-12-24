@@ -1,0 +1,50 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Yomi</AssemblyName>
+    <RootNamespace>Yomi</RootNamespace>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <!-- Signed-in-advance, described binaries are the cheapest way to keep
+         heuristic AV engines from flagging an unsigned screen recorder. -->
+    <AssemblyTitle>Yomi 录屏</AssemblyTitle>
+    <Product>Yomi 录屏</Product>
+    <Company>Yomi</Company>
+    <Description>轻量级 Apex Legends 录屏/回放工具:Windows.Graphics.Capture + GPU 零拷贝 NV12 + 硬件编码,不注入、不挂钩子、不读游戏内存。</Description>
+    <Copyright>© 2026 Yomi</Copyright>
+    <Version>0.3.1</Version>
+    <FileVersion>0.3.1.0</FileVersion>
+    <InformationalVersion>0.3.1</InformationalVersion>
+    <!-- Release ships without PDBs: smaller download, and no debug symbols in
+         a binary that gets handed to other people. -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+    <NeutralLanguage>zh-Hans</NeutralLanguage>
+    <!-- WFO1000: WinForms designer-serialization analyzer. These controls are
+         built in code only and never placed in a designer, so the attributes it
+         asks for are pure noise. -->
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+    <MSBuildWarningsAsMessages>MSB3270</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Lennox.NvEncSharp" Version="2.2.0" />
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.2.0" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.2.0" />
+    <PackageReference Include="Vortice.MediaFoundation" Version="3.2.0" />
+  </ItemGroup>
+
+</Project>
+

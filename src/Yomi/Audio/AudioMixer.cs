@@ -1,0 +1,402 @@
+﻿using Yomi.Core;
+using Yomi.Media;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace Yomi.Audio;
+
+/// <summary>
+/// Captures game audio (WASAPI loopback) and microphone, mixes them on a
+/// 10-ms wall-clock cadence and emits 48 kHz stereo PCM16 for the muxer.
+/// A wall-clock cadence means silence is inserted when nothing plays, which
+/// keeps audio and video in sync even during quiet moments.
+/// </summary>
+public sealed class AudioMixer : IDisposable
+{
+    private const int SampleRate = MfWriter.AudioSampleRate;
+    private const int Channels = MfWriter.AudioChannels;
+    private const int ChunkFrames = 480; // 10 ms
+
+    private readonly WasapiLoopbackCapture? _gameCapture;
+    private readonly WasapiCapture? _micCapture;
+    private readonly BufferedWaveProvider? _gameBuffer;
+    private readonly BufferedWaveProvider? _micBuffer;
+    private readonly ISampleProvider? _gameChain;
+    private readonly ISampleProvider? _micChain;
+    private readonly Action<int, byte[], int, long, long> _writePcm;
+    private readonly float _gameVolume;
+    private readonly float _micVolume;
+    private readonly bool _separate;
+
+    private readonly object _gate = new();
+    private readonly Queue<float> _gameQueue = new();
+    private readonly Queue<float> _micQueue = new();
+    private long _timestampOrigin;
+    private long _lastAudioTime = long.MinValue;
+    /// <summary>Smoothed capture-to-stamp delay, in sample frames (-1 = unset).</summary>
+    private long _depthSmoothFrames = -1;
+    private readonly System.Diagnostics.Stopwatch _clock = new();
+    private Thread? _thread;
+    private volatile bool _running;
+    private long _writtenFrames;
+    private float[] _mixBuffer = new float[ChunkFrames * Channels];
+    private byte[] _pcmBuffer = new byte[ChunkFrames * Channels * 2];
+    private float[] _gameBufferFloats = new float[ChunkFrames * Channels];
+    private float[] _micBufferFloats = new float[ChunkFrames * Channels];
+    private byte[] _gamePcmBuffer = new byte[ChunkFrames * Channels * 2];
+    private byte[] _micPcmBuffer = new byte[ChunkFrames * Channels * 2];
+    /// <summary>Scratch buffers for the device callbacks; one each so the two
+    /// capture threads never share one, and no allocation happens per callback.</summary>
+    private readonly float[] _gamePumpBuffer = new float[4096];
+    private readonly float[] _micPumpBuffer = new float[4096];
+
+    /// <summary>
+    /// True when at least one capture device opened. A machine with no playback
+    /// device (or no microphone) should produce a video-only file instead of an
+    /// empty audio track that some players refuse to play.
+    /// </summary>
+    public bool HasAnySource => _gameCapture is not null || _micCapture is not null;
+
+    /// <summary>
+    /// <paramref name="separate"/> = emit game and mic as two independent tracks
+    /// (each scaled by its own volume) instead of one mixed track.
+    /// </summary>
+    public AudioMixer(bool captureGameAudio, bool captureMic, float gameVolume, float micVolume,
+        bool separate, Action<int, byte[], int, long, long> writePcm)
+    {
+        _writePcm = writePcm;
+        _gameVolume = gameVolume;
+        _micVolume = micVolume;
+        _separate = separate;
+
+        if (captureGameAudio)
+        {
+            try
+            {
+                _gameCapture = new WasapiLoopbackCapture();
+                _gameBuffer = new BufferedWaveProvider(_gameCapture.WaveFormat)
+                {
+                    DiscardOnBufferOverflow = true,
+                    BufferDuration = TimeSpan.FromSeconds(2),
+                    ReadFully = false,
+                };
+                _gameChain = BuildChain(_gameBuffer);
+                _gameCapture.RecordingStopped += (_, e) =>
+                {
+                    if (e.Exception is not null)
+                        Logger.Warn("Game audio capture stopped: " + e.Exception.Message);
+                };
+                _gameCapture.DataAvailable += (_, e) =>
+                {
+                    _gameBuffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+                    Pump(_gameChain!, _gameBuffer, _gameQueue, _gamePumpBuffer);
+                };
+            }
+            catch (Exception ex) { Logger.Error("Game audio capture unavailable", ex); }
+        }
+
+        if (captureMic)
+        {
+            try
+            {
+                _micCapture = new WasapiCapture();
+                _micBuffer = new BufferedWaveProvider(_micCapture.WaveFormat)
+                {
+                    DiscardOnBufferOverflow = true,
+                    BufferDuration = TimeSpan.FromSeconds(2),
+                    ReadFully = false,
+                };
+                _micChain = BuildChain(_micBuffer);
+                _micCapture.RecordingStopped += (_, e) =>
+                {
+                    if (e.Exception is not null)
+                        Logger.Warn("Microphone capture stopped: " + e.Exception.Message);
+                };
+                _micCapture.DataAvailable += (_, e) =>
+                {
+                    _micBuffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+                    Pump(_micChain!, _micBuffer, _micQueue, _micPumpBuffer);
+                };
+            }
+            catch (Exception ex) { Logger.Error("Microphone capture unavailable", ex); }
+        }
+    }
+
+    /// <summary>48 kHz stereo float chain on top of a raw device buffer.</summary>
+    private static ISampleProvider BuildChain(BufferedWaveProvider buffer)
+    {
+        ISampleProvider sp = buffer.ToSampleProvider();
+        var channels = sp.WaveFormat.Channels;
+        if (sp.WaveFormat.SampleRate != SampleRate)
+            sp = new WdlResamplingSampleProvider(sp, SampleRate);
+        if (channels == 1)
+            sp = new MonoToStereoSampleProvider(sp);
+        else if (channels > 2)
+            sp = new DownmixToStereoSampleProvider(sp);
+        return sp;
+    }
+
+    /// <summary>Cheap N-channel downmix: even channels to L, odd to R, normalized.</summary>
+    private sealed class DownmixToStereoSampleProvider : ISampleProvider
+    {
+        private readonly ISampleProvider _source;
+        private readonly int _inputChannels;
+        private float[] _tmp = Array.Empty<float>();
+
+        public DownmixToStereoSampleProvider(ISampleProvider source)
+        {
+            _source = source;
+            _inputChannels = source.WaveFormat.Channels;
+            WaveFormat = WaveFormat.CreateIeeeFloatWaveFormat(source.WaveFormat.SampleRate, 2);
+        }
+
+        public WaveFormat WaveFormat { get; }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            var frames = count / 2;
+            if (_tmp.Length < frames * _inputChannels) _tmp = new float[frames * _inputChannels];
+            var read = _source.Read(_tmp, 0, frames * _inputChannels);
+            var got = read / _inputChannels;
+            var pairs = Math.Max(1, _inputChannels / 2);
+            for (var f = 0; f < got; f++)
+            {
+                float l = 0, r = 0;
+                for (var c = 0; c < _inputChannels; c++)
+                {
+                    var v = _tmp[f * _inputChannels + c];
+                    if ((c & 1) == 0) l += v; else r += v;
+                }
+                buffer[offset + f * 2] = l / pairs;
+                buffer[offset + f * 2 + 1] = r / pairs;
+            }
+            return got * 2;
+        }
+    }
+
+    private void Pump(ISampleProvider chain, BufferedWaveProvider buffer, Queue<float> queue, float[] tmp)
+    {
+        try
+        {
+            while (buffer.BufferedBytes > 0)
+            {
+                var n = chain.Read(tmp, 0, tmp.Length);
+                if (n <= 0) break;
+                lock (_gate)
+                {
+                    for (var i = 0; i < n; i++) queue.Enqueue(tmp[i]);
+                    // Never let a stalled writer grow the queue without bound.
+                    var max = SampleRate * Channels * 5;
+                    while (queue.Count > max) queue.Dequeue();
+                }
+            }
+        }
+        catch (Exception ex) { Logger.Error("Audio pump failed", ex); }
+    }
+
+    /// <summary>
+    /// Starts capturing. <paramref name="timeline"/> is the recorder's clock:
+    /// because the device backlog is discarded after a short warm-up, the audio
+    /// clock starts later than the video clock - timestamps are offset by that
+    /// amount so sound and picture share one origin.
+    /// </summary>
+    public void Start(System.Diagnostics.Stopwatch? timeline = null)
+    {
+        _gameCapture?.StartRecording();
+        _micCapture?.StartRecording();
+
+        _clock.Restart();
+        _timestampOrigin = timeline is null
+            ? 0
+            : timeline.ElapsedTicks * 10_000_000L / System.Diagnostics.Stopwatch.Frequency;
+
+        // Device buffers hold audio captured before we started timestamping, and
+        // the loopback device needs a moment to spin up. Both are handled on the
+        // mixer thread (not here): blocking the capture thread for 200 ms would
+        // delay the first encoded frame, i.e. the start of the recording.
+        _writtenFrames = 0;
+        _lastAudioTime = long.MinValue;
+        _depthSmoothFrames = -1;
+        _running = true;
+        _thread = new Thread(MixerLoop) { IsBackground = true, Name = "Yomi audio mixer", Priority = ThreadPriority.AboveNormal };
+        _thread.Start();
+        Logger.Info(_separate ? "Audio mixer started (2 tracks: game / mic)" : "Audio mixer started");
+    }
+
+    private void MixerLoop()
+    {
+        // Warm-up: the device needs a moment to spin up, and its buffers hold
+        // audio captured before we started timestamping. The discard happens
+        // immediately before the first flush (not 200 ms earlier): otherwise
+        // whatever arrived in that window is real audio that gets stamped into
+        // the opening silence, which is exactly the "sound starts a bit late"
+        // offset. Clearing right here means the first written chunk is genuinely
+        // the first sample after warm-up, and the opening 200 ms is silence.
+        var warmedUp = false;
+
+        while (_running)
+        {
+            Thread.Sleep(warmedUp ? 10 : 200);
+            lock (_gate)
+            {
+                if (!warmedUp)
+                {
+                    _gameBuffer?.ClearBuffer();
+                    _micBuffer?.ClearBuffer();
+                    _gameQueue.Clear();
+                    _micQueue.Clear();
+                    warmedUp = true;
+                }
+            }
+            try { Flush(); } catch (Exception ex) { Logger.Error("Audio flush failed", ex); }
+        }
+        // Write out whatever was captured but not yet timestamped, so the
+        // audio track does not end short of the video track.
+        try { Flush(drain: true); } catch (Exception ex) { Logger.Error("Audio drain failed", ex); }
+    }
+
+    private void Flush(bool drain = false)
+    {
+        while (true)
+        {
+            long chunkStart;
+            int chunk;
+            long depthFrames;
+            lock (_gate)
+            {
+                if (drain)
+                {
+                    // At stop, run the audio track up to the current clock time
+                    // (filling with silence) so it ends with the video track
+                    // instead of stopping wherever the last capture happened to be.
+                    var stop = (long)(_clock.Elapsed.TotalSeconds * SampleRate);
+                    if (_writtenFrames >= stop) break;
+                }
+                else
+                {
+                    var target = (long)(_clock.Elapsed.TotalSeconds * SampleRate);
+                    if (target - _writtenFrames < ChunkFrames) break;
+                }
+                chunk = ChunkFrames;
+                chunkStart = _writtenFrames;
+
+                // Clock-drift control: the audio device clock and the system
+                // clock run at slightly different rates. Keep each source queue
+                // near a 100 ms target by dropping (or, when very deep, more)
+                // excess samples - at most 2 % speed change, which is inaudible
+                // but stops the offset from growing over a long recording.
+                DropExcess(_gameQueue);
+                DropExcess(_micQueue);
+                depthFrames = _gameQueue.Count / Channels;
+
+                for (var i = 0; i < chunk; i++)
+                {
+                    var gl = _gameQueue.Count > 0 ? _gameQueue.Dequeue() : 0f;
+                    var gr = _gameQueue.Count > 0 ? _gameQueue.Dequeue() : 0f;
+                    var ml = _micQueue.Count > 0 ? _micQueue.Dequeue() : 0f;
+                    var mr = _micQueue.Count > 0 ? _micQueue.Dequeue() : 0f;
+                    if (_separate)
+                    {
+                        _gameBufferFloats[i * 2] = Math.Clamp(gl * _gameVolume, -1f, 1f);
+                        _gameBufferFloats[i * 2 + 1] = Math.Clamp(gr * _gameVolume, -1f, 1f);
+                        _micBufferFloats[i * 2] = Math.Clamp(ml * _micVolume, -1f, 1f);
+                        _micBufferFloats[i * 2 + 1] = Math.Clamp(mr * _micVolume, -1f, 1f);
+                    }
+                    else
+                    {
+                        _mixBuffer[i * 2] = Math.Clamp(gl * _gameVolume + ml * _micVolume, -1f, 1f);
+                        _mixBuffer[i * 2 + 1] = Math.Clamp(gr * _gameVolume + mr * _micVolume, -1f, 1f);
+                    }
+                }
+                _writtenFrames += chunk;
+            }
+
+            var count = chunk * Channels * 2;
+            if (_separate)
+            {
+                ToPcm16(_gameBufferFloats, _gamePcmBuffer, chunk);
+                ToPcm16(_micBufferFloats, _micPcmBuffer, chunk);
+            }
+            else
+            {
+                ToPcm16(_mixBuffer, _pcmBuffer, chunk);
+            }
+
+            // The content written now was captured roughly "queue depth" ago, so
+            // it is stamped by its capture time instead of playback time. The
+            // depth jitters by a few ms from chunk to chunk, and stamping the raw
+            // value would make the audio timeline wobble - the classic "sound is
+            // slightly out of sync" feel. Smooth it with a slow filter.
+            _depthSmoothFrames = _depthSmoothFrames < 0
+                ? depthFrames
+                : (long)(_depthSmoothFrames * 0.9 + depthFrames * 0.1);
+            var time = _timestampOrigin + (chunkStart - _depthSmoothFrames) * 10_000_000L / SampleRate;
+            // A negative sample time is rejected by the MP4 muxer, which would
+            // drop the opening chunks and make the sound start late. Clamp the
+            // very first ones to zero instead and keep the rest monotonic.
+            if (time < 0) time = 0;
+            if (time <= _lastAudioTime) time = _lastAudioTime + 1;
+            _lastAudioTime = time;
+            var duration = chunk * 10_000_000L / SampleRate;
+            // Both tracks are stamped with the same time/duration, so a player that
+            // decodes them in parallel sees one shared audio timeline.
+            if (_separate)
+            {
+                _writePcm(0, _gamePcmBuffer, count, time, duration);
+                _writePcm(1, _micPcmBuffer, count, time, duration);
+            }
+            else
+            {
+                _writePcm(0, _pcmBuffer, count, time, duration);
+            }
+        }
+    }
+
+    /// <summary>Converts interleaved stereo float samples to the PCM16 the muxer expects.</summary>
+    private static void ToPcm16(float[] source, byte[] target, int frames)
+    {
+        for (var i = 0; i < frames * Channels; i++)
+        {
+            var s = (short)Math.Clamp(source[i] * 32767f, short.MinValue, short.MaxValue);
+            target[i * 2] = (byte)(s & 0xFF);
+            target[i * 2 + 1] = (byte)((s >> 8) & 0xFF);
+        }
+    }
+
+    /// <summary>
+    /// Keeps a stereo float queue near the 100 ms target by dropping excess
+    /// samples. This absorbs the difference between the audio device clock and
+    /// the system clock, which otherwise shifts A/V sync over long recordings.
+    /// </summary>
+    private static void DropExcess(Queue<float> queue)
+    {
+        const int targetFrames = SampleRate / 10; // 100 ms
+        var depthFrames = queue.Count / Channels;
+        var error = depthFrames - targetFrames;
+        if (error <= ChunkFrames / 4) return;
+        // Shave at most a fraction of a chunk per tick so it stays inaudible.
+        var drop = Math.Min(error, ChunkFrames / 8) * Channels;
+        for (var i = 0; i < drop && queue.Count > 0; i++) queue.Dequeue();
+    }
+
+    public void Stop()
+    {
+        if (!_running) return;
+        _running = false;
+        try { _gameCapture?.StopRecording(); } catch { }
+        try { _micCapture?.StopRecording(); } catch { }
+        _thread?.Join(1000);
+        _thread = null;
+        Logger.Info($"Audio mixer stopped (written={_writtenFrames * 1000 / SampleRate}ms, " +
+                    $"queued game={_gameQueue.Count / Channels * 1000 / SampleRate}ms mic={_micQueue.Count / Channels * 1000 / SampleRate}ms)");
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        _gameCapture?.Dispose();
+        _micCapture?.Dispose();
+    }
+}
+

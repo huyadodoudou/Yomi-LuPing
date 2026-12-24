@@ -1,0 +1,35 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tiny standalone uninstaller (same .NET Framework 4.8 rationale as the
+    installer). It shares InstallInfo.cs with the setup project so the shortcut
+    names and registry keys can never drift apart.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <AssemblyName>uninst</AssemblyName>
+    <RootNamespace>Yomi.Uninstall</RootNamespace>
+    <ApplicationManifest>..\Yomi.Setup\app.manifest</ApplicationManifest>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <Deterministic>true</Deterministic>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
+    <AssemblyTitle>Yomi 录屏 卸载程序</AssemblyTitle>
+    <Product>Yomi 录屏</Product>
+    <Company>Yomi</Company>
+    <Description>Yomi 录屏卸载程序</Description>
+    <Copyright>© 2026 Yomi</Copyright>
+    <Version>0.3.1</Version>
+    <FileVersion>0.3.1.0</FileVersion>
+    <InformationalVersion>0.3.1</InformationalVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="System.Windows.Forms" />
+    <Compile Include="..\Yomi.Setup\InstallInfo.cs" Link="InstallInfo.cs" />
+  </ItemGroup>
+
+</Project>

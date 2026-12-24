@@ -1,0 +1,33 @@
+﻿{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Yomi (launch)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build",
+            "program": "${workspaceFolder}/src/Yomi/bin/Debug/net10.0-windows10.0.19041.0/Yomi.exe",
+            "args": [],
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        },
+        {
+            "name": "Yomi (self-test)",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "build",
+            "program": "${workspaceFolder}/src/Yomi/bin/Debug/net10.0-windows10.0.19041.0/Yomi.exe",
+            "args": ["--selftest"],
+            "cwd": "${workspaceFolder}",
+            "console": "internalConsole",
+            "stopAtEntry": false
+        },
+        {
+            "name": ".NET Core Attach",
+            "type": "coreclr",
+            "request": "attach"
+        }
+    ]
+}
+
