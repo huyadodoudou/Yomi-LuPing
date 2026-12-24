@@ -109,3 +109,15 @@ foreach ($file in @($portableZip, $setupExe))
     $info = Get-Item $file
     Write-Host ("   {0}  {1:N1} MB" -f $info.Name, ($info.Length / 1MB))
 }
+
+# Checksums for the release page: anyone can verify a download.
+$sums = Join-Path $root "SHA256SUMS.txt"
+$lines = foreach ($file in @($setupExe, $portableZip))
+{
+    $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+    "$hash  $(Split-Path $file -Leaf)"
+}
+[System.IO.File]::WriteAllText($sums, (($lines -join "`r`n") + "`r`n"),
+    (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "== checksums -> $sums"
+$lines | ForEach-Object { Write-Host "   $_" }

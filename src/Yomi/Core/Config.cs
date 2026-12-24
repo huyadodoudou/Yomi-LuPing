@@ -76,8 +76,15 @@ public sealed class AppConfig
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
-            File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, JsonOptions));
+            var directory = Path.GetDirectoryName(ConfigPath)!;
+            Directory.CreateDirectory(directory);
+            // Write next to the target, then swap: a crash or a full disk can no
+            // longer leave a truncated config.json behind (which would silently
+            // reset every setting on the next start).
+            var temp = ConfigPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(this, JsonOptions));
+            if (File.Exists(ConfigPath)) File.Replace(temp, ConfigPath, null);
+            else File.Move(temp, ConfigPath);
         }
         catch (Exception ex)
         {

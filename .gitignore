@@ -10,6 +10,7 @@ obj/
 # 打包产物
 *.zip
 Yomi-Setup-*.exe
+SHA256SUMS.txt
 *.mp4
 *.png
 

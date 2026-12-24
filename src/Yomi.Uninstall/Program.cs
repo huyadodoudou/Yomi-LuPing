@@ -79,6 +79,15 @@ namespace Yomi.Uninstall
         /// <summary>Runs from %TEMP%: waits for the original uninstaller to exit, then deletes the directory.</summary>
         private static int Purge(string directory, string parentProcessId)
         {
+            // Refuse to touch a drive root: a bad install path must never turn
+            // "uninstall" into "format the drive".
+            var root = Path.GetPathRoot(directory);
+            if (string.IsNullOrEmpty(root) ||
+                string.Equals(directory.TrimEnd(Path.DirectorySeparatorChar),
+                              root.TrimEnd(Path.DirectorySeparatorChar),
+                              StringComparison.OrdinalIgnoreCase))
+                return 1;
+
             int pid;
             if (parentProcessId != null && int.TryParse(parentProcessId, out pid))
             {

@@ -326,6 +326,15 @@ namespace Yomi.Setup
                     MessageBox.Show(this, "这个路径所在的磁盘不存在:\n\n" + full, InstallInfo.AppName);
                     return false;
                 }
+                if (string.Equals(full.TrimEnd(Path.DirectorySeparatorChar),
+                        root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                {
+                    MessageBox.Show(this,
+                        "不能直接装到磁盘根目录(" + root + ")。\n\n" +
+                        "请新建一个子文件夹,例如 " + Path.Combine(root, "Yomi") + "。",
+                        InstallInfo.AppName);
+                    return false;
+                }
                 Directory.CreateDirectory(full);
                 var probe = Path.Combine(full, ".yomi-write-test");
                 File.WriteAllText(probe, "ok");

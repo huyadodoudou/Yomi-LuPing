@@ -31,6 +31,15 @@ namespace Yomi.Setup
             }
 
             directory = Path.GetFullPath(directory);
+            // Never install onto a drive root: an uninstall would then try to
+            // delete the whole drive.
+            var driveRoot = Path.GetPathRoot(directory);
+            if (!string.IsNullOrEmpty(driveRoot) &&
+                string.Equals(directory.TrimEnd(Path.DirectorySeparatorChar),
+                              driveRoot.TrimEnd(Path.DirectorySeparatorChar),
+                              StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("不能直接安装到磁盘根目录,请选择或新建一个子文件夹。");
+
             Report("正在准备安装目录...", 2);
             System.IO.Directory.CreateDirectory(directory);
             CloseRunningApp(directory);
