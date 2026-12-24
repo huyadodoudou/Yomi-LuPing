@@ -1,320 +1,420 @@
-﻿# Yomi - Apex 轻量录屏
+<div align="center">
 
-为 Apex Legends 设计的轻量级手动录屏工具。核心目标:低延迟、低占用、**完全不接触游戏进程**。
+# Yomi 录屏
 
-## 安全设计(反作弊 / 杀软)
+**为 Apex Legends 做的轻量录屏工具** · Lightweight screen recorder for Apex Legends
 
-这是本项目的首要约束,所有设计都围绕它:
+![platform](https://img.shields.io/badge/platform-Windows%2010%202004%2B%20%7C%2011-0078D6?style=flat-square)
+![runtime](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
+![license](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.1-da292a?style=flat-square)
+![safe](https://img.shields.io/badge/%E4%B8%8D%E6%B3%A8%E5%85%A5%20%2F%20%E4%B8%8D%E6%8C%82%E9%92%A9%E5%AD%90%20%2F%20%E4%B8%8D%E8%AF%BB%E5%86%85%E5%AD%98-2ea44f?style=flat-square)
 
-- **不注入、不挂钩子、不装驱动、不读游戏内存、不打开游戏进程句柄。** 画面通过 Windows 官方的
-  `Windows.Graphics.Capture` (WGC) 窗口采集获得 - 系统合成器(DWM)把窗口像素交给录制器,
-  游戏进程对此一无所知。这与 Xbox Game Bar、OBS 的"显示器/窗口采集"是同一类行为。
-- **热键用 `RegisterHotKey`,不用全局键盘钩子。** 低级键盘钩子(`WH_KEYBOARD_LL`)和输入模拟
-  (`SendInput`)是宏/挂最典型的形态,本项目完全不碰。
-- 反作弊真正针对的是: DLL 注入、API 钩子、内存读写、输入自动化、调试器。Yomi 一个都不做。
-- **不做进程内覆盖层(in-game overlay)。** 反作弊会放行签名过的钩子(如 OBS 的 game capture hook),
-  但**自研未签名的钩子**正是最容易被判定的形态。所以 UI 永远只画在自己的窗口里。
-- 只读取窗口自身的属性(标题、矩形、`GetWindowDisplayAffinity`)。窗口列表里的进程名我们都不查 -
-  少一次对游戏进程的 `OpenProcess`,就少一个内核级反作弊会记录的事件。
+[简体中文](#简体中文) · [English](#english) · [下载](#下载哪个) · [常见问题](#常见问题)
 
-### Apex 当前的反作弊形态(2026)
+</div>
 
-- Apex 在 2026 年 9 月底已从 Easy Anti-Cheat **迁移到 EA Javelin**(同为内核级)。Javelin 会拦截
-  虚拟化、DMA 硬件、有漏洞的驱动、未授权的输入模拟软件;检测到冲突软件时会**关闭游戏并提示**
-  "This software cannot be used at the same time as the game",而不是直接封号。
-- EA 官方渠道给出的可用录制方式,都是"不注入游戏"的采集:Game Bar、NVIDIA app、OBS 的
-  显示器/窗口采集。Yomi 走的正是这条路径,再加一条:没有驱动、没有提权、没有输入模拟。
-- EA 用户协议把 "Unauthorized Third-Party Program" 定义为绕过/修改游戏保护、或从中不当提取信息
-  的外挂类程序。纯录屏不修改游戏、不提取游戏内部状态,是玩家和主播每天在用的正常行为。
-- **任何第三方程序都无法 100% 保证不被误判。** 社区确实出现过误封案例(EA 也公开说明过
-  近期识别并撤销了约 1000 个误封),注入式覆盖层是风险最高的形态,Yomi 刻意避开了它。
+![Yomi 主界面](docs/screenshot-app.png)
 
-### 已知的"被反截屏"情况
+---
 
-Apex 有可能(间歇性)给游戏窗口加上 `WDA_EXCLUDEFROMCAPTURE`。这时 Windows 会把该窗口的像素
-从**所有**录屏接口中排除,任何外部录制工具都只能得到黑屏。Yomi 在开始录制前会检测这个标志并
-直接提示,而不是录一段黑视频;提示里给出可行做法(切无边框窗口 / 重启游戏后立即开录)。
+## 简体中文
 
-### 降低杀软误报
+### 这是什么
 
-- 只用微软官方 API(WGC / Media Foundation / WASAPI),不捆绑第三方驱动或可执行文件。
-- 不请求管理员权限,不安装服务或驱动;程序启动时会检测是否被提权并提示用普通权限运行
-  (提权反而会让采集普通权限的游戏窗口失败,也更容易被反作弊侧盯上)。
-- exe 里已写入完整的版本/公司/产品元数据。正式分发前请**购买代码签名证书签名**:
-  未签名 + 屏幕捕获 + 大量写盘的组合很容易被启发式引擎误报(本机装有 360 安全卫士,
-  首次运行时可能会提示,请放行)。签名可以用 Azure 工件签名(约 $10/月,个人限美国/加拿大)
-  或 OV 证书($150-300/年)。
-- 想进一步压低误报:用 Defender 的开发者误报通道提交 exe,以及**避免**用
-  `PublishSingleFile` 分发(自解压单文件要先落盘再执行,是误报重灾区,
-  见下文构建说明)。
+一个给 Apex Legends 用的手动录屏小工具。打开就能录,录完就是一个正常的 MP4 文件,可以直接拖进剪辑软件或上传。
 
-## 技术管线
+它和"大而全"的录屏软件的区别只有三点:
 
-```
-Windows.Graphics.Capture (GPU 纹理,零拷贝)
-        │
-        ▼
-D3D11 像素着色器: BGRA -> NV12 (BT.709 有限范围, Y 平面 + 半分辨率 UV 平面)
-        │
-        ▼
-硬件 H.264 编码器 MFT (NVENC / Quick Sync / AMF,异步事件驱动)
-        │
-        ▼
-Media Foundation SinkWriter -> MP4 (H.264 + AAC 128kbps)
+- **不掉帧**:画面走 Windows 官方的 `Windows.Graphics.Capture`,由系统合成器把像素交给你,不抢游戏的主渲染管线;编码在显卡里做,CPU 基本不参与。
+- **不音画不同步**:所有帧时间都对齐到固定帧网格,音频按采样计数计时并补偿采集延迟。不会出现越录越偏、最后口型对不上。
+- **不碰游戏进程**:不注入 DLL、不挂钩子、不装驱动、不读游戏内存、不模拟输入。这是硬约束,不是"我们没发现"。
 
-音频: WASAPI 环回(游戏声) + 麦克风 -> 混音 -> 48kHz 立体声 PCM -> AAC
-      (可选"音频分轨":两条独立 AAC 音轨分别保存游戏声与麦克风,时间轴完全一致,
-       默认关闭;回放缓冲固定使用单条混合音轨)
-```
+另外,它不会在你关掉之后继续吃显卡:停止录制就释放 D3D 设备和编码器会话,笔记本独显会立刻回到低功耗。
 
-- 显卡选择:自动选显存最大的独显,并优先使用与该显卡厂商匹配的编码器。
-- 兜底:硬件编码器不可用时自动切换到软件编码器(CPU 样本),仍然可以正常录像。
-- 内存:不缓存视频帧,队列上限 3 帧;只有 UI 和编码器本身占内存。
-- 掉帧策略:编码器跟不上时丢帧而不是拖慢游戏。
+### 下载哪个
 
-### 三者冲突时的取舍(不掉帧 / 不卡 / 不臃肿)
+到 [Releases](../../releases) 页面下载,两个包功能完全一样,只是安装方式不同:
 
-这三件事互相拉扯,当前的取舍是这样定的:
+| 文件 | 是什么 | 大小 | 适合谁 |
+|---|---|---|---|
+| **Yomi-Setup-0.3.1.exe** | 安装版 | 约 77 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
+| **Yomi-0.3.1-win-x64.zip** | 绿色版 | 约 77 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
+| SHA256SUMS.txt | 校验值 | 1 KB | 想确认下载没被篡改/没下载坏的人 |
 
-| 目标 | 做法 |
+两个包都是**自包含**的:里面已经带了 .NET 运行时,对方**不需要装任何东西**。
+
+### 安装
+
+#### 方式一:安装版(推荐)
+
+1. 双击 `Yomi-Setup-0.3.1.exe`。
+2. 安装位置默认是 `C:\Users\你的用户名\AppData\Local\Programs\Yomi`,想放 D 盘就点「浏览...
+   」改。
+   > 默认位置**不需要管理员权限**,也不会弹 UAC。请别装到 `C:\Program Files`(那里需要管理员权限,程序自己也会拒绝写入)。
+3. 两个勾选项:要不要创建桌面快捷方式、安装完要不要直接启动。默认都勾上。
+4. 点「安装」,几秒钟完成。之后从桌面图标或开始菜单打开。
+
+卸载:Windows 设置 → 应用 → 已安装的应用 → **Yomi 录屏** → 卸载。
+录像文件和设置不会被删,需要的话自己手动清理(见下文"文件都在哪")。
+
+![安装界面](docs/screenshot-setup.png)
+
+#### 方式二:绿色版
+
+1. **先解压**(不要在压缩包里直接双击),建议解压到 `D:\Yomi` 这类目录。
+2. 双击 `启动 Yomi.cmd`。第一次运行会自动在桌面创建「Yomi 录屏」快捷方式。
+3. 也可以直接双击 `app\Yomi.exe`,效果一样。
+
+> `app` 文件夹里是程序和它依赖的所有 DLL,**不要单独把 `Yomi.exe` 拖出来**,少一个文件都启动不了。要移动就整个文件夹一起移动;换位置后重新跑一次 `创建桌面快捷方式.cmd` 即可。
+
+#### 第一次运行的两个提示
+
+1. **"已保护你的电脑 / 未知发布者"**:这是个人开源项目没有购买商业代码签名证书导致的,点「更多信息」→「仍要运行」。源码就在这里,可以自己核对。
+2. **杀毒软件提示"录屏/截屏"**:录屏工具本来就要读屏幕画面。选择允许/信任即可。它没有注入游戏、没有读游戏内存、没有装驱动。
+
+### 三分钟上手
+
+1. 游戏设置里把显示模式改成**「无边框窗口」**(Apex 现在只有 DX12 模式,无边框窗口下能正常录;独占全屏不行)。
+2. 打开 Yomi,「采集」下拉里找到游戏窗口,点「刷新」可以重新扫描。Apex 的窗口通常排在前面。
+3. 帧率 / 码率 / 编码格式保持默认就能用:**60 FPS · 20 Mbps · 自动**。
+4. 按 `F9` 或点红色「开始录制」,再按 `F9` 停止。文件自动存到 `视频\Yomi`。
+5. 想要"刚刚那波"的片段:先在界面勾上「回放缓冲」,它会在后台一直保留最近 30 秒,打完按 `F8` 立刻存成文件。
+
+### 快捷键
+
+| 键 | 作用 | 说明 |
+|---|---|---|
+| `F9` | 开始 / 停止录制 | 在界面点一下热键输入框,可以直接改成别的组合键 |
+| `F8` | 保存回放片段 | 需要先勾选「回放缓冲」;同样是可改的 |
+
+热键用的是 Windows 的 `RegisterHotKey`,不是全局键盘钩子——这也是反作弊会盯的形态之一,本项目不碰。
+
+### 设置项说明
+
+| 设置 | 默认 | 说明 |
+|---|---|---|
+| 帧率 | 60 FPS | 30/60/120/144 可选。游戏只有 60 帧时选 60 就够;选高了文件和 GPU 占用都会涨 |
+| 码率 | 20 Mbps | 1080p60 用 20 足够;只在本地看可以降到 10;打斗场面多、想更清楚可以到 40 |
+| 编码格式 | 自动 | 自动 = 在你的显卡上能编、本机播放器能解、封装器能装的里面挑最好的(优先 AV1 > HEVC > H.264) |
+| 采集光标 | 开 | 是否把鼠标指针录进画面 |
+| 游戏声音 | 开 | 通过 WASAPI 环回录系统播放的声音 |
+| 麦克风 | 关 | 需要在 Windows 隐私设置里允许桌面应用访问麦克风 |
+| 音频分轨 | 关 | 游戏声和麦克风各存一条独立音轨(剪辑时可以单独调音量) |
+| 回放缓冲 | 关 | 后台常驻最近 30 秒,`F8` 立刻保存,不占磁盘 |
+| 保存目录 | `视频\Yomi` | 可以改成任何本地目录;不要用 `# % ?` 这类字符,也不要放网络盘 |
+
+界面上改任何一项都会**立刻写盘**,关窗口不会丢。
+
+### 常见问题
+
+| 现象 | 原因 | 怎么办 |
+|---|---|---|
+| 录出来是黑屏 | 游戏开了"防截屏"(`WDA_EXCLUDEFROMCAPTURE`),或用了独占全屏 | 切成无边框窗口;或重启游戏后立刻开始录。程序开始前会检测并提示,不会让你录一段黑屏 |
+| 画面卡 / 音画不同步 | 磁盘太慢(机械盘、网络盘)、码率超出编码能力 | 录到本地 SSD;降码率或降帧率。界面状态栏有丢帧数,丢帧多就是这个原因 |
+| 游戏变卡了 | 硬件编码器不可用,退回了 CPU 编码 | 看状态栏:显示"软件编码"就是在用 CPU。更新显卡驱动通常能恢复 |
+| 没有声音 | 没勾"游戏声音",或系统没有正在使用的播放设备 | 勾上选项;确认系统默认播放设备在工作。状态栏会显示识别到几路音频 |
+| 画面外围有黄色边框 | Windows 采集窗口时的系统提示 | 系统行为,不是 bug,任何窗口采集工具都有 |
+| 找不到游戏窗口 | 游戏是全屏独占,或窗口列表还没刷新 | 切成无边框窗口,点「刷新」 |
+| 文件太大 | 码率或分辨率偏高 | 把码率从 20 降到 10~15;或者编码格式选 HEVC(同画质约省 30-40%) |
+| 提示"未知发布者" / 杀软报毒 | 未签名 exe + 屏幕捕获的组合容易被启发式引擎误报 | 见上面"第一次运行的两个提示";介意的话可以自己从源码构建 |
+| 装完找不到图标 | 安装时没勾桌面快捷方式 | 从开始菜单打开,或重新跑一次安装(会覆盖升级,设置不丢) |
+
+### 安全:为什么它不会影响反作弊
+
+反作弊真正针对的是:DLL 注入、API 钩子、内存读写、输入自动化、调试器。**Yomi 这五件事一件都不做。**
+
+| Yomi 做的事 | Yomi 绝不做的事 |
 |---|---|
-| **游戏不掉帧** | 采集线程只在有新帧时被唤醒(事件驱动,不是定时轮询);重复帧不再重复编码;磁盘慢时用 3 秒的封包队列吸收抖动,绝不阻塞采集线程;编码器跟不上就丢录制帧,不拖游戏。 |
-| **播放不卡** | 所有帧时间都对齐到固定的输出帧网格(`FrameGrid`),不用原始到达时间戳(那会让画面一顿一顿);B 帧关闭,时间戳严格单调、不需要重排序。 |
-| **音画同步** | 音频按采样计数计时,并以"队列深度"的**平滑值**补偿采集延迟(逐块抖动的补偿本身就是音画漂移的元凶);启动时清空设备缓冲,旧样本不会被当成新音频;音量时钟与视频时钟同源(同一个 Stopwatch),不会长跑漂移。 |
-| **体积** | 编码器自动选 HEVC/AV1(同画质约省 30-40%),列表在启动后就在后台探好;NVENC 用 P4 而非 P1(压缩效率高得多,省下的文件体积远大于那点编码耗时);VBR 目标码率 + 1.5x 峰值上限,平均码率可控、打斗场面也不会糊成一片。 |
-| **不臃肿** | 静态画面最多重复 3 帧,其余用一条"拉长"的样本覆盖(像素完全一样,重复编码 30 次纯属浪费 GPU 和码率);单条样本最长 0.5 秒,避免个别剪辑软件处理超长帧时抽风。 |
+| 用 Windows 官方的 `Windows.Graphics.Capture` 让系统把窗口像素交给我们 | 打开游戏进程句柄、读游戏内存、注入 DLL |
+| 用 `RegisterHotKey` 注册热键 | 装全局键盘钩子(`WH_KEYBOARD_LL`)、模拟输入(`SendInput`) |
+| 只读窗口自身的属性(标题、矩形、是否被排除采集) | 在游戏里画覆盖层(in-game overlay) |
+| 用 Media Foundation / WASAPI 编解码 | 装驱动、装服务、请求管理员权限 |
 
-默认码率 20 Mbps。1080p60 录 Apex:自动走 HEVC 时 15-20 Mbps 足够,10 Mbps 也能看;
-如果只在本机看或上传 B 站/YouTube,优先降码率而不是降分辨率。
+- Apex 在 2026 年 9 月底已从 Easy Anti-Cheat 迁到 **EA Javelin**。EA 官方给出的可用录制方式都是"不注入游戏"的采集(Game Bar、NVIDIA app、OBS 的窗口/显示器采集),Yomi 走的是同一条路,并且更克制:没有驱动、没有提权、没有输入模拟。
+- EA 用户协议里的 "Unauthorized Third-Party Program" 指的是绕过/修改游戏保护、或从中不当提取信息的程序。纯录屏不修改游戏、不读取游戏内部状态。
+- **任何第三方程序都无法 100% 保证不被误判。** 社区确实出现过误封(EA 也公开说明撤销过约 1000 个误封),风险最高的是注入式覆盖层,Yomi 刻意避开了这个形态。
+- 程序启动时会检测是否被提权;如果是以管理员身份运行,会提示你换回普通权限(提权反而采集不到普通权限的游戏窗口)。
 
-还有几条"不录的时候也很重要"的细节:
+### 已知限制
 
-- **不给显卡续命**:录制/回放一结束就释放 D3D 设备和编码器会话,笔记本独显能立刻回到低功耗,
-  不会因为后台挂着一个录屏工具而一直热着、降频、掉帧。
-- **不被系统睡眠打断**:录制期间通过 `SetThreadExecutionState` 阻止待机,再长的录像也不会被
-  电源策略截断。
-- **开录更快**:音频预热的 200 ms 从采集线程搬到了混音线程,采集线程不会被拖着等音频设备。
+- 窗口采集时 Windows 会在被采集窗口外围画一圈**黄色边框**,这是系统行为,无法关闭。
+- **独占全屏(fullscreen exclusive)** 无法被采集,请用无边框窗口。
+- 游戏若开启防截屏,任何外部录制工具都只能得到黑屏——程序会提前检测并提示。
+- **HDR 显示目前按 SDR 录制**,画面会按 SDR 色彩保存。
 
-## 构建与运行
+### 系统要求
 
-需要 Windows 10 2004+ 和 **.NET 10 SDK**(目标框架 `net10.0-windows10.0.19041.0`)。
-本机是用 `~/.local/dotnet` 里的 side-by-side SDK 构建的,系统自带的 `dotnet` 是 SDK 7,不能用:
+- Windows 10 **2004**(内部版本 19041)或更高,或 Windows 11,x64
+- 显卡有硬件编码器(NVIDIA / AMD / Intel 任一)体验最佳;**没有也能录**,会自动退回 CPU 编码,只是更吃性能
+- 不需要 .NET 运行时,不需要管理员权限
 
-```
-& "$env:USERPROFILE\.local\dotnet\dotnet.exe" build src/Yomi/Yomi.csproj -c Release
-```
+### 从源码构建
 
-### 发布:一条命令
+需要 **.NET 10 SDK**。一条命令同时产出安装版、绿色版和校验文件:
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 ```
 
-一次产出两种分发物,都放在仓库根目录:
+| 产物 | 说明 |
+|---|---|
+| `Yomi-Setup-0.3.1.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
+| `Yomi-0.3.1-win-x64.zip` | 绿色版 |
+| `SHA256SUMS.txt` | 两个包的 SHA256 |
 
-| 产物 | 用途 | 大小 |
-|---|---|---|
-| **`Yomi-Setup-<版本>.exe`** | **安装版(推荐发给朋友)**:选安装目录(有默认值)、桌面快捷方式、安装后启动 | ~77 MB |
-| `Yomi-<版本>-win-x64.zip` | 绿色版:解压即用,不写注册表 | ~77 MB |
-
-安装器为什么能这么小:它是用 **.NET Framework 4.8** 写的原生 WinForms 程序,而 Win10 2004+/11
-自带 4.8,所以安装包不需要再背一份 .NET 运行时——里面的 77 MB 全是软件本身。
-
-安装版做的事(全部在当前用户范围内,不弹 UAC、不写系统目录):
-
-- 默认装到 `%LOCALAPPDATA%\Programs\Yomi`,可改成 D 盘等任意可写目录;同目录重装即升级。
-- 「开始菜单」快捷方式必建,桌面快捷方式可选,安装完是否立即启动可选。
-- 在「设置 → 应用 → 已安装的应用」里登记卸载信息(版本、图标、大小、卸载命令),
-  卸载由安装目录里的 `uninst.exe` 完成:清快捷方式、清注册表、删程序目录,录像和设置不动。
-- 支持静默安装,方便脚本化:`Yomi-Setup-0.3.1.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0`。
-
-绿色版 zip 解压后是这样(顶层只有"要打开的东西"):
+只编译不打包:
 
 ```
-Yomi-0.3.1-win-x64\
-  启动 Yomi.cmd            双击运行;第一次会自动在桌面建快捷方式
-  创建桌面快捷方式.cmd     想重建快捷方式时用
-  使用说明.txt             给朋友看的操作/排错说明
-  LICENSE
-  app\                     Yomi.exe + 全部运行时 DLL(约 197 MB)
+dotnet build src/Yomi/Yomi.csproj -c Release
 ```
 
-把运行时全部收进 `app\` 是刻意的:解压出来一眼就知道该点哪个,也不会有人顺手把
-`Yomi.exe` 单独拖到桌面然后发现启动不了。整个文件夹可以随意移动,快捷方式重建一次即可。
-
-对方收到后:**安装版双击安装包;绿色版先解压再双击「启动 Yomi.cmd」**。注意三点:
-
-1. 绿色版不能直接在压缩包里双击运行,必须解压——`Yomi.exe` 旁边的 DLL 少一个都起不来;
-2. 首次运行 Windows 可能弹"未知发布者"(未签名),点"更多信息 → 仍要运行";
-3. 若 360/Defender 报毒,选择"信任/恢复",或让对方把整个文件夹加入白名单。
-
-运行要求:Windows 10 2004+ / Windows 11,x64,独显(NVIDIA/AMD/Intel 任一,有硬件编码器更快)。
-不满足要求的机器会在启动时直接说明原因并退出,不会等到按了录制才失败。
-
-发布方式仍然是**多文件 + 自包含**(`Yomi.exe` 旁边的 DLL 必须一起带走)。
-**不要用 `PublishSingleFile`**:自解压单文件要先落盘再执行,是启发式引擎误报最多的形态;
-把 DLL 放在 exe 旁边、并对 exe 做 Authenticode 签名,误报率明显更低。
-自包含零依赖的代价是体积(解压后约 197 MB,压缩包约 78 MB,绝大部分是 .NET 10 运行时);
-改成框架依赖发布可以降到 ~5 MB,但要求对方装 .NET 10 Desktop Runtime。
-
-发布前建议做三件事:
-1. 签名(见下节),
-2. 在 Defender 的"提交文件(开发者)"通道提交一次(exe 以及同目录 DLL),留下白名单记录,
-3. 在一台干净机器上首次运行,确认没有弹"未知发布者"或多引擎报毒。
-
-### 免费签名:三条不花钱的路
-
-| 方式 | 费用 | 实际效果 | 门槛 |
-|---|---|---|---|
-| **SignPath Foundation** | 免费 | OV 级受信任签名,SmartScreen 信誉随使用量累积 | 项目必须开源(OSI 许可)、不含任何闭源组件;证书上的发布者显示为该基金会 |
-| **Microsoft Store(MSIX 上架)** | 免费 | 商店在认证后替你重签,等于完全受信任 | 需要打包 MSIX 并通过商店审核 |
-| **自签名证书** | 免费 | 只能证明"是同一个发布者";公共信任链为 0,**不会**减少 SmartScreen 或杀软拦截 | 无,本地就能做 |
-
-自签名(适合内部/自己机器,配合把证书装进"受信任的根证书颁发机构"才不弹警告):
-
-```powershell
-$cert = New-SelfSignedCertificate -Type CodeSigning -Subject "CN=Yomi" `
-    -CertStoreLocation Cert:\CurrentUser\My
-signtool sign /fd sha256 /sha1 $cert.Thumbprint Yomi.exe
-```
-
-有真实效果的签名命令(拿到证书后):
-
-```
-signtool sign /fd sha256 /tr http://timestamp.digicert.com /td sha256 Yomi.exe
-```
-
-**结论**:零成本又要真正免掉"未知发布者",唯一的路是开源 + SignPath Foundation
-(或 MSIX 上架)。不开源的话,靠 Defender 开发者白名单 + 完整版本元数据 + 不用单文件分发,
-已经能压掉大部分误报。
-
-输出的 `Yomi.exe`:
-
-1. 打开后选择游戏窗口(Apex 建议用无边框窗口模式)。
-2. 按 `F9` 或点"开始录制"。再按 `F9` 停止并保存。
-3. 录像保存在设置目录(默认 `视频\Yomi`)。
-
-配置: `%LOCALAPPDATA%\Yomi\config.json`(界面上改任何一项都会立刻写盘,关窗口不会丢)
-日志: `%LOCALAPPDATA%\Yomi\logs\app.log`
-
-## 目录结构
-
-```
-src/                     全部源码,只有这里的东西是"有用的"
-  Yomi/                  录屏程序本体(net10.0-windows,自包含发布)
-    Yomi.csproj          工程文件(版本号/产品名/图标都在这里)
-    app.ico              Apex 风格图标(7 个尺寸,exe 与托盘共用)
-    app.manifest         asInvoker(不请求管理员权限)
-    Program.cs           入口:正常启动 / --selftest / --screenshot-ui / --inspect
-    Core/                配置、日志、Win32、环境自检、录制编排(Recorder)、主窗口、自检
-    Graphics/            WGC 采集、D3D11 设备、BGRA→NV12 着色器
-    Media/               NVENC / 硬件 MFT / MF 封装(MP4)、回放环形缓冲
-    Audio/               WASAPI 环回 + 麦克风混音
-    Controls/            自绘控件(按钮/下拉/复选框/热键框/主题)
-  Yomi.Setup/            安装器(net48,不依赖 .NET 10,安装包因此只有软件本身大小)
-    InstallInfo.cs       安装目录/快捷方式/卸载注册表项(与卸载器共用)
-    Installer.cs         解压负载、注册、建快捷方式(静默安装同一条路径)
-    SetupForm.cs         选目录 / 桌面快捷方式 / 安装后启动
-  Yomi.Uninstall/        卸载器(net48,内嵌于安装目录,不重复携带负载)
-tools/
-  pack.ps1               一条命令完成 发布 + 卸载器 + 安装器 + 绿色版 zip
-  dist/                  绿色版顶层的模板(启动/快捷方式/使用说明)
-dist/                    发布产物(自包含,整个目录才是能发给别人的软件)
-build/                   打包时的临时组装目录(可随时删除)
-.vscode/                 调试/构建任务(指向 src/Yomi/Yomi.csproj)
-README.md  LICENSE  .gitignore
-```
-
-### 自检
+自检(检查 D3D 设备、NV12 转换、编码器枚举、MP4 封装、音频写入、WGC 是否可用,结果写到 `%TEMP%\yomi-selftest.log`,应显示 `ALL PASSED`):
 
 ```
 Yomi.exe --selftest
 ```
 
-会跑一遍 D3D 设备、着色器、NV12 转换与回读校验、编码器枚举、MP4 封装、音频写入、
-WGC 工厂激活,结果写入 `%TEMP%\yomi-selftest.log`。硬件编码器是否可用因驱动而异,自检会如实报告。
-
-另有一个隐藏的界面验证模式(把主窗口离屏渲染成 PNG,并录自己的窗口 0.8 秒验证采集链路):
+静默安装(脚本化用):
 
 ```
-Yomi.exe --screenshot-ui C:/path/ui.png
+Yomi-Setup-0.3.1.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
-## 兼容性与启动自检
+### 目录结构
 
-启动时先做一次能力自检,不能录的机器直接给出可执行的说明并退出,而不是让人按了录制才失败:
+```
+src/Yomi/            录屏程序本体(net10.0-windows,自包含发布)
+  Core/              配置、日志、Win32、环境自检、录制编排、主窗口
+  Graphics/          WGC 采集、D3D11 设备、BGRA→NV12 着色器
+  Media/             NVENC / 硬件 MFT / MP4 封装、回放环形缓冲
+  Audio/             WASAPI 环回 + 麦克风混音
+  Controls/          自绘控件与主题
+src/Yomi.Setup/      安装器(net48:选目录 / 桌面快捷方式 / 安装后启动)
+src/Yomi.Uninstall/  卸载器(net48,随安装目录分发)
+tools/pack.ps1       发布 → 卸载器 → 安装器 → 绿色版 → 校验和
+tools/dist/          绿色版顶层模板(启动 / 快捷方式 / 使用说明)
+docs/                截图
+```
 
-| 检查 | 不合格时 |
+### 技术管线
+
+```
+Windows.Graphics.Capture (GPU 纹理,零拷贝)
+        │
+        ▼
+D3D11 像素着色器: BGRA → NV12 (BT.709 有限范围)
+        │
+        ▼
+硬件 H.264/HEVC/AV1 编码器 (NVENC / 硬件 MFT,异步事件驱动)
+        │
+        ▼
+Media Foundation SinkWriter → MP4 (H.264 + AAC 128 kbps, fragmented)
+
+音频: WASAPI 环回(游戏声) + 麦克风 → 混音 → 48 kHz 立体声 PCM → AAC
+```
+
+三个目标的取舍是明确定下来的:游戏不掉帧 > 播放不卡 > 体积小。所以采集线程只在有新帧时被唤醒,
+编码器跟不上时**丢录制帧而不是拖慢游戏**;磁盘变慢时用 3 秒的封包队列吸收抖动,绝不阻塞采集线程。
+
+### 文件都在哪
+
+| 内容 | 位置 |
 |---|---|
-| 系统版本(内部版本 19041+) | 说明需要 Windows 10 2004 或更高,退出 |
-| 远程桌面会话 | 说明远程桌面下系统采集不可用,退出 |
-| `Windows.Graphics.Capture` 可用性 | 说明采集组件缺失/被策略禁用,退出 |
-| 硬件编码器 | 不退出:状态栏显示"软件编码",并提示会吃 CPU、容易掉帧 |
-| 播放/麦克风设备 | 不退出:状态栏显示音频路数,并指出哪一路没有设备 |
-| 保存目录 | 路径含 `# % ?`(MP4 按 URL 解析会被截断)或落在网络盘时提示 |
+| 录像 | 你设置的保存目录,默认 `视频\Yomi` |
+| 设置 | `%LOCALAPPDATA%\Yomi\config.json` |
+| 日志 | `%LOCALAPPDATA%\Yomi\logs\app.log` |
 
-另几处容易踩的坑已经在代码里处理掉了:
+### 许可
 
-- **定时器精度**:录制期间把系统定时器精度提到 1 ms,停止时还原。默认的 15.6 ms 会让
-  音频混音节奏、采集轮询、封装写入扎堆触发,是"听着有点不同步 / 画面偶尔顿一下"的常见来源。
-- **DPI 缩放**:界面字体按像素绘制,150 %/200 % 缩放下不会撑破固定尺寸的布局。
-- **音频设备中途被拔**:WASAPI 停止会写进日志,视频轨照常录完,不会因为设备消失丢整段。
-- **磁盘抖动**:编码后的包经 3 秒队列交给独立写入线程,写入变慢不会卡到采集线程。
+[MIT](LICENSE)。第三方组件(Vortice、NAudio、Lennox.NvEncSharp、.NET 运行时)均为 MIT,
+"Yomi" 与 EA / Respawn 无任何关系,`Apex Legends` 是 Electronic Arts 的商标。
 
-## 已知限制
+---
 
-- 窗口采集会在被采集窗口周围显示系统的黄色采集边框(Windows 10/11 的 WGC 行为)。
-- 独占全屏(fullscreen exclusive)无法被 WGC 采集,请用**无边框窗口**;Apex 现在只有 DX12 模式,
-  无边框窗口下窗口采集正常。
-- 游戏若开启"防截屏"(`WDA_EXCLUDEFROMCAPTURE`),任何外部录制都只能得到黑屏 - 程序会提前检测并提示。
-- HDR 显示目前按 SDR 录制。
-- 硬件编码器的可用性取决于显卡驱动;同一台机器打游戏时独显唤醒后通常可用,
-  后台待机时可能不可用,此时会走软件编码。
+## English
 
-## 长期使用说明
+### What it is
 
-**技术栈**:C# / .NET(WinForms UI)+ Vortice(Media Foundation / DXGI 的官方 COM 封装)
-+ NAudio(WASAPI)+ NVENC 原生接口 + Windows.Graphics.Capture。热路径全部在 GPU 上,
-C# 只负责编排,不构成性能瓶颈。
+A small, manual screen recorder for Apex Legends. Press record, play, press stop — you get a normal
+MP4 you can drop into an editor or upload.
 
-**运行时**:已升级到 **.NET 10**(LTS,持续有安全更新),目标框架 `net10.0-windows10.0.19041.0`。
-本机 SDK 在 `~/.local/dotnet`(side-by-side 安装,不影响系统自带的 SDK),构建用绝对路径调用即可。
-分发用自包含发布,对方不需要装运行时,一条命令搞定:
+Three things separate it from "everything and the kitchen sink" recorders:
+
+- **No game stutter.** Frames come from the official `Windows.Graphics.Capture` API: the compositor
+  hands the pixels over, so the game's render pipeline is never touched. Encoding runs on the GPU,
+  the CPU is barely involved.
+- **No audio drift.** Every frame timestamp is snapped to a fixed frame grid, audio is timed by
+  sample count and compensated for capture latency. No creeping lip-sync offset.
+- **It never touches the game process.** No DLL injection, no API hooks, no drivers, no reading game
+  memory, no input simulation. That is a hard constraint, not "we didn't notice".
+
+It also gives the GPU back: stopping a recording releases the D3D device and encoder session, so a
+laptop's discrete GPU returns to idle instead of staying warm in the background.
+
+### Which file to download
+
+From the [Releases](../../releases) page. Both packages contain the same program:
+
+| File | What it is | Size | Who it is for |
+|---|---|---|---|
+| **Yomi-Setup-0.3.1.exe** | Installer | ~77 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
+| **Yomi-0.3.1-win-x64.zip** | Portable | ~77 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
+| SHA256SUMS.txt | Checksums | 1 KB | Verify a download |
+
+Both are **self-contained**: the .NET runtime is inside, nothing needs to be installed first.
+
+### Install
+
+#### Option A: installer (recommended)
+
+1. Run `Yomi-Setup-0.3.1.exe`.
+2. The default location is `%LOCALAPPDATA%\Programs\Yomi`; click **浏览… (Browse)** to pick another
+   drive. Keep it somewhere you can write to — `C:\Program Files` needs administrator rights and the
+   installer will refuse it.
+3. Two checkboxes: create a desktop shortcut, and start Yomi when the install finishes. Both are on
+   by default.
+4. Click **安装 (Install)**. It takes a few seconds.
+
+Uninstall: Settings → Apps → Installed apps → **Yomi 录屏** → Uninstall. Recordings and settings are
+left alone on purpose.
+
+![Installer](docs/screenshot-setup.png)
+
+#### Option B: portable
+
+1. **Extract the zip first** (do not run from inside the archive). `D:\Yomi` is a fine place.
+2. Run `启动 Yomi.cmd`. On first launch it also puts a shortcut on your desktop.
+3. Running `app\Yomi.exe` directly does the same thing.
+
+> `app\` holds the executable and every DLL it needs. **Never move `Yomi.exe` out of it** — one
+> missing DLL and it will not start. Move the whole folder instead, then re-run
+> `创建桌面快捷方式.cmd`.
+
+#### Two prompts you may see on first run
+
+1. **"Windows protected your PC / Unknown publisher"** — this is an unsigned open-source project
+   without a commercial code-signing certificate. Click *More info → Run anyway*.
+2. **Antivirus warning about screen capture** — a recorder obviously has to read the screen. Allow
+   it. No injection, no game memory access, no drivers.
+
+### Quick start
+
+1. Set the game to **borderless windowed** (Apex is DX12-only; exclusive fullscreen cannot be
+   captured).
+2. Open Yomi, pick the game window in the **Capture** dropdown (use 刷新 to rescan).
+3. Leave the defaults: **60 FPS · 20 Mbps · Auto**.
+4. Press `F9` (or the red button) to start, `F9` again to stop. Files land in `Videos\Yomi`.
+5. For "that last fight": enable **Replay buffer**, it keeps the last 30 seconds in memory, and
+   `F8` writes them to a file instantly.
+
+### Hotkeys
+
+| Key | Action | Notes |
+|---|---|---|
+| `F9` | Start / stop recording | Click the hotkey box in the UI to rebind |
+| `F8` | Save the replay buffer | Requires the replay buffer to be enabled |
+
+Hotkeys use `RegisterHotKey`, not a global keyboard hook — the latter is one of the shapes anti-cheat
+looks for, and this project does not use it.
+
+### Settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| FPS | 60 | 30/60/120/144. Match your game's frame rate; higher values mean bigger files |
+| Bitrate | 20 Mbps | 20 is plenty for 1080p60. 10 for local viewing, 40 for busy scenes |
+| Codec | Auto | Picks the best codec your GPU can encode, your player can decode and the muxer accepts (AV1 > HEVC > H.264) |
+| Capture cursor | On | Include the mouse pointer |
+| Game audio | On | WASAPI loopback of the playback device |
+| Microphone | Off | Windows privacy settings must allow desktop apps to use the microphone |
+| Separate audio tracks | Off | Store game and mic as two tracks, so you can balance them in an editor |
+| Replay buffer | Off | Keeps the last 30 seconds in memory, `F8` saves them |
+| Output folder | `Videos\Yomi` | Any local folder. Avoid `# % ?` in the path, avoid network drives |
+
+Every change is written to disk immediately; closing the window never loses settings.
+
+### FAQ
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Black video | The game marks its window `WDA_EXCLUDEFROMCAPTURE`, or is running exclusive fullscreen | Use borderless windowed; or restart the game and start recording immediately. Yomi detects this before recording and tells you |
+| Stutter / out-of-sync audio | Slow disk (HDD, network share) or bitrate beyond what the encoder can do | Record to an SSD; lower bitrate or FPS. The status line shows a dropped-frame count |
+| The game got slower | No hardware encoder, so encoding fell back to the CPU | Check the status line: "软件编码" means CPU encoding. Updating the GPU driver usually fixes it |
+| No audio | "Game audio" unchecked, or no active playback device | Enable it; check the default playback device. The status line shows how many audio endpoints were found |
+| Yellow border around the capture | A Windows capture indicator | System behaviour, every window-capture tool shows it |
+| Game window not listed | Exclusive fullscreen, or the list is stale | Switch to borderless, press 刷新 |
+| Huge files | Bitrate/resolution too high | Drop from 20 to 10–15 Mbps, or pick HEVC (30–40 % smaller at the same quality) |
+| `--selftest` reports a HEVC warning | This Windows build's MP4 muxer has no HEVC support | Harmless: the Auto codec never selects HEVC when it cannot be muxed there |
+
+### Safety and anti-cheat
+
+Anti-cheat targets DLL injection, API hooks, memory reads, input automation and debuggers. Yomi does
+none of them.
+
+| Yomi does | Yomi never does |
+|---|---|
+| Capture through `Windows.Graphics.Capture` (the compositor hands over the pixels) | Open a handle to the game process, read its memory, inject DLLs |
+| Register hotkeys with `RegisterHotKey` | Install a low-level keyboard hook or simulate input |
+| Read only window properties (title, rect, capture exclusion) | Draw an in-game overlay |
+| Encode with Media Foundation / NVENC, record with WASAPI | Install drivers or services, request administrator rights |
+
+Apex moved from Easy Anti-Cheat to **EA Javelin** (kernel level) in late September 2026. Every
+capture method EA documents is non-injecting (Game Bar, NVIDIA app, OBS window/display capture);
+Yomi walks the same path with fewer moving parts. No third-party program can guarantee it will never
+be mis-flagged — the highest-risk shape is an injected overlay, which this project deliberately
+avoids.
+
+### Known limitations
+
+- Windows draws a **yellow capture border** around the captured window. Not controllable.
+- **Exclusive fullscreen** cannot be captured; use borderless windowed.
+- If the game enables capture protection, every external recorder gets a black frame. Yomi detects
+  this up front and says so.
+- **HDR is recorded as SDR** for now.
+
+### Requirements
+
+Windows 10 **2004** (build 19041) or newer, or Windows 11, x64. A GPU with a hardware encoder
+(NVIDIA / AMD / Intel) is recommended but not required — without one it falls back to CPU encoding.
+
+### Build from source
+
+Requires the **.NET 10 SDK**. One command produces the installer, the portable zip and the checksums:
 
 ```
 powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 ```
 
-**发布版不含调试/验证入口**:`--screenshot-ui`(把窗口截成 PNG)和 `--inspect` 只在 Debug 构建里存在,
-Release 里被 `#if DEBUG` 编译掉——分发给别人的 exe 不该带"隐藏截屏"这种功能,这也是杀软启发式重点看的东西。
-`--selftest` 保留在 Release 里,用于对方排查环境问题。
+Just the app:
 
-**依赖风险**:`Lennox.NvEncSharp`(NVENC 封装)是社区包(MIT,源码在 GitHub),
-其余依赖(Vortice、NAudio)都是长期维护的主流项目。如果社区包停止维护,
-它的源码可以拷进本项目继续用。
+```
+dotnet build src/Yomi/Yomi.csproj -c Release
+```
 
-**杀软误报**:未签名 exe + 屏幕捕获容易被启发式引擎报告。长期分发前建议购买代码签名证书,
-或者走下面的开源签名路线。
+Environment self-test (D3D device, NV12 conversion, encoder enumeration, MP4 muxing, audio, WGC;
+writes `%TEMP%\yomi-selftest.log` and should print `ALL PASSED`):
 
-**崩溃安全**:默认写入 fragmented MP4,程序或游戏崩溃时文件仍可播放。
+```
+Yomi.exe --selftest
+```
 
-**后续可扩展方向**:AMD AMF / Intel QSV 原生编码(目前这两家走 Media Foundation 硬件 MFT)、
-按时间/大小分段录制、HDR 录制、多显示器同录。
+Unattended install:
 
-## 开源
+```
+Yomi-Setup-0.3.1.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+```
 
-本项目以 **MIT** 许可开源,见 [LICENSE](LICENSE)。开源对这个工具有三件很实际的好处:
+### Where files live
 
-1. **透明度就是安全感**。录屏工具最怕"它到底对我的游戏做了什么";源码在这里,任何人都能核实
-   它只做窗口采集,用的全是微软公开 API(WGC / Media Foundation / WASAPI),没有注入、没有驱动。
-2. **免费的可信签名**。SignPath Foundation 给开源项目提供免费的 OV 代码签名(要求 OSI 许可、
-   不含闭源组件)。拿到之后 SmartScreen 的"未知发布者"会消失,这是目前唯一零成本的正路。
-3. **驱动差异能被别人修**。编码器在不同显卡驱动上的脾气各不相同,有源码才可能被社区定位。
+| What | Where |
+|---|---|
+| Recordings | The folder you chose, default `Videos\Yomi` |
+| Settings | `%LOCALAPPDATA%\Yomi\config.json` |
+| Logs | `%LOCALAPPDATA%\Yomi\logs\app.log` |
 
-仓库里刻意不提交的东西都在 `.gitignore` 里:`dist/`、`build/`、`*.zip`、`Yomi-Setup-*.exe`、编译中间产物。
-提交前请跑一次 `Yomi.exe --selftest`,Release 构建必须是 `ALL PASSED`。
+### License
 
-发布到 GitHub 时,一次 Release 上传两个文件即可:安装版 `Yomi-Setup-<版本>.exe` 和绿色版
-`Yomi-<版本>-win-x64.zip`。Release 说明里写明系统要求(Windows 10 2004+ / 11、x64)、
-未签名的说明,以及"安装版会写当前用户注册表以便卸载"——把这些讲清楚,比让人猜要好得多。
-
+[MIT](LICENSE). Third-party components (Vortice, NAudio, Lennox.NvEncSharp, the .NET runtime) are
+MIT-licensed. Yomi is not affiliated with EA or Respawn; `Apex Legends` is a trademark of Electronic
+Arts.

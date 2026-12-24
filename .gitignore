@@ -18,3 +18,4 @@ SHA256SUMS.txt
 .screenshots/
 *.log
 *.pdb
+!docs/*.png

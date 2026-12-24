@@ -1,0 +1,98 @@
+# 更新记录 · Changelog
+
+版本号遵循 `主.次.修`。只记录用户能感知的变化。
+
+---
+
+## 0.3.1 — 2026-12-24
+
+### 中文
+
+**新增**
+- **安装版**:可选安装目录(默认 `%LOCALAPPDATA%\Programs\Yomi`)、可选桌面快捷方式、可选安装后启动;
+  在「应用和功能」里登记卸载项,卸载走安装目录里的 `uninst.exe`。全部在当前用户范围内,不需要管理员权限。
+- **启动环境自检**:系统版本、远程桌面会话、Windows.Graphics.Capture 可用性不满足时直接说明原因并退出;
+  没有硬件编码器 / 没有音频设备 / 保存路径含 `# % ?` / 目录在网络盘时给出提示。
+- 状态栏显示这台机器实际走的编码路径(`NVENC` / 硬件 MFT 名称 / `软件编码` / `无可用编码器`)与音频路数。
+- 打包新增 `SHA256SUMS.txt`。
+
+**修复**
+- 安装目录为磁盘根目录时,卸载可能误删整盘 —— 安装器与卸载器双向拦截。
+- `config.json` 改为临时文件 + 原子替换写入,崩溃/磁盘满不再把设置写坏。
+- 开录前 200 ms 的真实音频会被塞进"开头静音"导致声音起点偏移 —— 清空缓冲改到第一次混音前一刻。
+- 没有可用音频设备时不再写入一条永远静音的 AAC 轨,直接录纯视频。
+
+**优化**
+- 录制期间把系统定时器精度提到 1 ms,停止时还原:音频节拍、采集轮询、封装写入不再扎堆触发。
+- 界面字体改为按像素绘制,150 %/200 % 缩放下不会撑破布局。
+- 音频回调不再每次分配缓冲区,混音线程零 GC 垃圾。
+
+### English
+
+**Added**
+- **Installer**: choose the install directory (default `%LOCALAPPDATA%\Programs\Yomi`), optional desktop
+  shortcut, optional launch after install, and a proper uninstall entry in Apps & features. Per-user,
+  no administrator rights required.
+- **Startup environment check**: refuses to start with a clear explanation when the OS build, the
+  session type or `Windows.Graphics.Capture` make recording impossible; warns about a missing hardware
+  encoder, missing audio endpoints, `# % ?` in the output path, or a network output drive.
+- The status line now shows which encoder path this machine actually uses (`NVENC` / hardware MFT
+  name / software / none) plus the number of audio endpoints.
+- The release now ships `SHA256SUMS.txt`.
+
+**Fixed**
+- Installing onto a drive root could make uninstall delete the whole drive — blocked in both the
+  installer and the uninstaller.
+- `config.json` is written through a temp file and atomically replaced, so a crash or a full disk can
+  no longer reset every setting.
+- The first 200 ms of real audio was stamped into the opening silence, shifting the audio start —
+  buffers are now cleared immediately before the first mix.
+- With no usable audio device the file is now video-only instead of carrying a permanently silent
+  AAC track.
+
+**Improved**
+- System timer resolution is raised to 1 ms while recording (restored afterwards), so audio pacing,
+  capture polling and muxing stop bunching up.
+- UI fonts are drawn in pixels, so 150 %/200 % display scaling can no longer break the layout.
+- Audio callbacks no longer allocate a buffer each time: the mix thread produces no GC garbage.
+
+---
+
+## 0.3.0
+
+### 中文
+
+- 改名 **Yomi 录屏**,全新 Apex 风格图标与自绘界面。
+- 设置即时持久化(含目标显示器),关窗口不丢。
+- 采集线程改为事件驱动唤醒,不再空转轮询。
+- 编码器:HEVC / AV1 自动优选,NVENC P4 + 1.5× VBR + 双 pass。
+- 静态画面重复帧上限 3 帧,长帧自动拆片。
+- 可选「音频分轨」:游戏声与麦克风各一条音轨。
+- 录制期间阻止系统待机;收听结束立即释放 D3D 设备与编码器会话。
+- 目录规整为 `src/` + `dist/`,Release 不含调试入口。
+
+### English
+
+- Renamed to **Yomi**, new Apex-style icon and fully owner-drawn UI.
+- Settings persist immediately (including the target display).
+- The capture thread is event-driven instead of polling.
+- Encoder: HEVC / AV1 preference, NVENC P4 + 1.5× VBR + two-pass.
+- Static scenes hold at most 3 duplicate frames; long frames are split.
+- Optional split audio tracks (game and microphone separately).
+- Blocks system sleep while recording; releases the D3D device and encoder session on stop.
+- Repository reorganised into `src/` + `dist/`; release builds contain no debug entry points.
+
+---
+
+## 0.2.0
+
+### 中文
+
+- 首次可用版本:WGC 窗口采集、BGRA→NV12 着色器、NVENC 编码、MP4 封装、WASAPI 环回 + 麦克风混音。
+- 音画同步:帧网格 + 采样计数计时 + 队列深度补偿。
+
+### English
+
+- First usable version: WGC window capture, BGRA→NV12 shader, NVENC encoding, MP4 muxing,
+  WASAPI loopback plus microphone mixing.
+- A/V sync: frame grid, sample-count timing and queue-depth compensation.
