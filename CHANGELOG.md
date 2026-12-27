@@ -4,6 +4,31 @@
 
 ---
 
+## 0.3.2 — 2026-12-27
+
+### 中文
+
+**许可变更**
+- 许可证由 MIT 改为 **PolyForm Noncommercial 1.0.0**:源码公开,个人非商业使用免费,**禁止任何形式的商业使用**
+  (出售、打包进收费产品/服务、公司或工作室以营利为目的使用等)。需要商业授权请开 Issue 联系作者。
+- 说明:0.3.1 及之前已按 MIT 发布的副本,对当时获得副本的人仍然有效;0.3.2 起的新版本按新许可证发布。
+- 安装器「查看许可协议」按钮文字同步更新;安装包与绿色版内嵌的 LICENSE 文件同步替换。
+- README 增补中英文「可以 / 不可以」对照说明;使用说明.txt 新增许可一节。
+
+### English
+
+**License change**
+- The license changed from MIT to **PolyForm Noncommercial 1.0.0**: source-available, free for personal
+  non-commercial use, **no commercial use** (reselling, bundling into paid products/services, commercial
+  use by companies or studios, etc.). For a commercial license, open an issue.
+- Copies of 0.3.1 and earlier that were already obtained under MIT remain MIT for their recipients; new
+  releases starting with 0.3.2 ship under the new license.
+- The installer's "View license" button and the bundled LICENSE in both packages were updated.
+- README now spells out "you may / you may not" in Chinese and English; the portable readme gained a
+  license section.
+
+---
+
 ## 0.3.1 — 2026-12-24
 
 ### 中文

@@ -141,7 +141,7 @@ namespace Yomi.Setup
 
             var license = new Button
             {
-                Text = "查看许可协议 (MIT)",
+                Text = "查看许可协议 (非商业)",
                 Location = new Point(26, 246),
                 Size = new Size(150, 26),
                 FlatStyle = FlatStyle.Flat,
@@ -241,7 +241,7 @@ namespace Yomi.Setup
                 var text = ReadPayloadText(InstallInfo.LicenseFileName);
                 using (var dialog = new Form())
                 {
-                    dialog.Text = "许可协议 (MIT)";
+                    dialog.Text = "许可协议 (PolyForm Noncommercial 1.0.0)";
                     dialog.ClientSize = new Size(700, 520);
                     dialog.StartPosition = FormStartPosition.CenterParent;
                     dialog.BackColor = Bg;

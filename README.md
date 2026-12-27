@@ -6,8 +6,8 @@
 
 ![platform](https://img.shields.io/badge/platform-Windows%2010%202004%2B%20%7C%2011-0078D6?style=flat-square)
 ![runtime](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
-![license](https://img.shields.io/badge/license-MIT-2ea44f?style=flat-square)
-![version](https://img.shields.io/badge/version-0.3.1-da292a?style=flat-square)
+![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-orange?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.2-da292a?style=flat-square)
 ![safe](https://img.shields.io/badge/%E4%B8%8D%E6%B3%A8%E5%85%A5%20%2F%20%E4%B8%8D%E6%8C%82%E9%92%A9%E5%AD%90%20%2F%20%E4%B8%8D%E8%AF%BB%E5%86%85%E5%AD%98-2ea44f?style=flat-square)
 
 [简体中文](#简体中文) · [English](#english) · [下载](#下载哪个) · [常见问题](#常见问题)
@@ -38,8 +38,8 @@
 
 | 文件 | 是什么 | 大小 | 适合谁 |
 |---|---|---|---|
-| **Yomi-Setup-0.3.1.exe** | 安装版 | 约 77 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
-| **Yomi-0.3.1-win-x64.zip** | 绿色版 | 约 77 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
+| **Yomi-Setup-0.3.2.exe** | 安装版 | 约 77 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
+| **Yomi-0.3.2-win-x64.zip** | 绿色版 | 约 77 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
 | SHA256SUMS.txt | 校验值 | 1 KB | 想确认下载没被篡改/没下载坏的人 |
 
 两个包都是**自包含**的:里面已经带了 .NET 运行时,对方**不需要装任何东西**。
@@ -48,7 +48,7 @@
 
 #### 方式一:安装版(推荐)
 
-1. 双击 `Yomi-Setup-0.3.1.exe`。
+1. 双击 `Yomi-Setup-0.3.2.exe`。
 2. 安装位置默认是 `C:\Users\你的用户名\AppData\Local\Programs\Yomi`,想放 D 盘就点「浏览...
    」改。
    > 默认位置**不需要管理员权限**,也不会弹 UAC。请别装到 `C:\Program Files`(那里需要管理员权限,程序自己也会拒绝写入)。
@@ -70,7 +70,7 @@
 
 #### 第一次运行的两个提示
 
-1. **"已保护你的电脑 / 未知发布者"**:这是个人开源项目没有购买商业代码签名证书导致的,点「更多信息」→「仍要运行」。源码就在这里,可以自己核对。
+1. **"已保护你的电脑 / 未知发布者"**:这是个人维护的源码公开项目没有购买商业代码签名证书导致的,点「更多信息」→「仍要运行」。源码就在这里,可以自己核对。
 2. **杀毒软件提示"录屏/截屏"**:录屏工具本来就要读屏幕画面。选择允许/信任即可。它没有注入游戏、没有读游戏内存、没有装驱动。
 
 ### 三分钟上手
@@ -159,8 +159,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 
 | 产物 | 说明 |
 |---|---|
-| `Yomi-Setup-0.3.1.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
-| `Yomi-0.3.1-win-x64.zip` | 绿色版 |
+| `Yomi-Setup-0.3.2.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
+| `Yomi-0.3.2-win-x64.zip` | 绿色版 |
 | `SHA256SUMS.txt` | 两个包的 SHA256 |
 
 只编译不打包:
@@ -178,7 +178,7 @@ Yomi.exe --selftest
 静默安装(脚本化用):
 
 ```
-Yomi-Setup-0.3.1.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.2.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 ### 目录结构
@@ -225,10 +225,21 @@ Media Foundation SinkWriter → MP4 (H.264 + AAC 128 kbps, fragmented)
 | 设置 | `%LOCALAPPDATA%\Yomi\config.json` |
 | 日志 | `%LOCALAPPDATA%\Yomi\logs\app.log` |
 
-### 许可
+### 许可:个人免费玩,禁止商用
 
-[MIT](LICENSE)。第三方组件(Vortice、NAudio、Lennox.NvEncSharp、.NET 运行时)均为 MIT,
-"Yomi" 与 EA / Respawn 无任何关系,`Apex Legends` 是 Electronic Arts 的商标。
+本项目采用 **[PolyForm Noncommercial 1.0.0](LICENSE)**:源码公开,个人非商业使用免费,**禁止任何形式的商业使用**。
+
+| 可以 | 不可以(未经作者书面授权) |
+|---|---|
+| 免费下载、安装,录自己的游戏画面(个人娱乐、学习、研究、爱好项目) | 出售本软件,或把它打包进任何收费的产品 / 服务 / 课程 / 会员 / 代录服务 |
+| 查看、修改源码,制作自己的改版 | 以营利为目的使用(公司、工作室用它制作商业内容或降低商业成本) |
+| 把原版或改版免费分享给朋友(须附带本许可证和版权声明) | 删掉版权声明 / 许可证,或宣称是你自己的原创 |
+| 慈善、教育、公共科研、公共安全 / 卫生、环保、政府机构使用(不论资金来源) | 用 "Yomi" 的名称或图标做商业宣传、暗示作者或本项目为你背书 |
+
+- 这**不是** OSI 认可的开源许可证(OSI 开源许可证必须允许商业使用),而是"源码公开、禁止商用"的许可证;正式条款见 [LICENSE](LICENSE)。
+- 需要商业授权,请在 GitHub 开 Issue 联系作者。
+- 第三方组件(Vortice、NAudio、Lennox.NvEncSharp、.NET 运行时)仍遵循各自的 MIT 许可证,清单见 [LICENSE](LICENSE)。
+- `Apex Legends` 是 Electronic Arts 的商标,本项目与 EA / Respawn 没有任何关系。
 
 ---
 
@@ -258,8 +269,8 @@ From the [Releases](../../releases) page. Both packages contain the same program
 
 | File | What it is | Size | Who it is for |
 |---|---|---|---|
-| **Yomi-Setup-0.3.1.exe** | Installer | ~77 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
-| **Yomi-0.3.1-win-x64.zip** | Portable | ~77 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
+| **Yomi-Setup-0.3.2.exe** | Installer | ~77 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
+| **Yomi-0.3.2-win-x64.zip** | Portable | ~77 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
 | SHA256SUMS.txt | Checksums | 1 KB | Verify a download |
 
 Both are **self-contained**: the .NET runtime is inside, nothing needs to be installed first.
@@ -268,7 +279,7 @@ Both are **self-contained**: the .NET runtime is inside, nothing needs to be ins
 
 #### Option A: installer (recommended)
 
-1. Run `Yomi-Setup-0.3.1.exe`.
+1. Run `Yomi-Setup-0.3.2.exe`.
 2. The default location is `%LOCALAPPDATA%\Programs\Yomi`; click **浏览… (Browse)** to pick another
    drive. Keep it somewhere you can write to — `C:\Program Files` needs administrator rights and the
    installer will refuse it.
@@ -293,7 +304,7 @@ left alone on purpose.
 
 #### Two prompts you may see on first run
 
-1. **"Windows protected your PC / Unknown publisher"** — this is an unsigned open-source project
+1. **"Windows protected your PC / Unknown publisher"** — this is an unsigned, source-available project
    without a commercial code-signing certificate. Click *More info → Run anyway*.
 2. **Antivirus warning about screen capture** — a recorder obviously has to read the screen. Allow
    it. No injection, no game memory access, no drivers.
@@ -402,7 +413,7 @@ Yomi.exe --selftest
 Unattended install:
 
 ```
-Yomi-Setup-0.3.1.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.2.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 ### Where files live
@@ -413,8 +424,21 @@ Yomi-Setup-0.3.1.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 | Settings | `%LOCALAPPDATA%\Yomi\config.json` |
 | Logs | `%LOCALAPPDATA%\Yomi\logs\app.log` |
 
-### License
+### License — free for players, no commercial use
 
-[MIT](LICENSE). Third-party components (Vortice, NAudio, Lennox.NvEncSharp, the .NET runtime) are
-MIT-licensed. Yomi is not affiliated with EA or Respawn; `Apex Legends` is a trademark of Electronic
-Arts.
+Yomi is released under the **[PolyForm Noncommercial 1.0.0](LICENSE)**: source-available, free for
+personal, non-commercial use, **commercial use is not permitted**.
+
+| You may | You may not (without written permission from the author) |
+|---|---|
+| Download, install and record your own gameplay for free (personal entertainment, study, research, hobby projects) | Sell the software, or bundle it into any paid product, service, course, membership or paid recording service |
+| Read and modify the source code, make your own fork | Use it for commercial purposes (companies, studios using it to produce commercial content or cut costs) |
+| Share the original or your modified version for free (with this license and the copyright notice) | Remove the copyright / license notices, or claim the work as your own |
+| Use it in charities, educational institutions, public research, public safety / health, environmental and government bodies | Use the "Yomi" name or icon for promotion, or imply endorsement |
+
+- This is **not** an OSI-approved open-source license (OSI licenses must allow commercial use); it is a
+  "source-available, non-commercial" license. The binding terms are in [LICENSE](LICENSE).
+- For a commercial license, open an issue on GitHub.
+- Third-party components (Vortice, NAudio, Lennox.NvEncSharp, the .NET runtime) remain MIT-licensed;
+  see [LICENSE](LICENSE) for the list.
+- `Apex Legends` is a trademark of Electronic Arts; this project is not affiliated with EA or Respawn.
