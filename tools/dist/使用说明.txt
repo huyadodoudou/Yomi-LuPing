@@ -85,5 +85,5 @@ Windows 10 2004(内部版本 19041)或更高、Windows 11,x64。
 本软件源码公开,按 PolyForm Noncommercial 1.0.0 许可证免费提供:
 · 你可以免费自用、学习、修改源码,也可以免费分享给朋友(请连同 LICENSE 文件一起)。
 · 禁止任何商业使用:不得出售本软件,不得打包进收费产品或服务,不得以营利为目的使用。
-· 需要商业授权请到 https://github.com/huyadodoudou/Yomi 开 Issue 联系作者。
+· 需要商业授权请到 https://github.com/huyadodoudou/Yomi-LuPing 开 Issue 联系作者。
 完整条款见同目录的 LICENSE 文件。

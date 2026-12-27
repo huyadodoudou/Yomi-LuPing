@@ -237,7 +237,7 @@ Media Foundation SinkWriter → MP4 (H.264 + AAC 128 kbps, fragmented)
 | 慈善、教育、公共科研、公共安全 / 卫生、环保、政府机构使用(不论资金来源) | 用 "Yomi" 的名称或图标做商业宣传、暗示作者或本项目为你背书 |
 
 - 这**不是** OSI 认可的开源许可证(OSI 开源许可证必须允许商业使用),而是"源码公开、禁止商用"的许可证;正式条款见 [LICENSE](LICENSE)。
-- 需要商业授权,请在 GitHub 开 Issue 联系作者。
+- 需要商业授权,请在 GitHub [开 Issue](https://github.com/huyadodoudou/Yomi-LuPing/issues) 联系作者。
 - 第三方组件(Vortice、NAudio、Lennox.NvEncSharp、.NET 运行时)仍遵循各自的 MIT 许可证,清单见 [LICENSE](LICENSE)。
 - `Apex Legends` 是 Electronic Arts 的商标,本项目与 EA / Respawn 没有任何关系。
 
@@ -438,7 +438,7 @@ personal, non-commercial use, **commercial use is not permitted**.
 
 - This is **not** an OSI-approved open-source license (OSI licenses must allow commercial use); it is a
   "source-available, non-commercial" license. The binding terms are in [LICENSE](LICENSE).
-- For a commercial license, open an issue on GitHub.
+- For a commercial license, [open an issue](https://github.com/huyadodoudou/Yomi-LuPing/issues) on GitHub.
 - Third-party components (Vortice, NAudio, Lennox.NvEncSharp, the .NET runtime) remain MIT-licensed;
   see [LICENSE](LICENSE) for the list.
 - `Apex Legends` is a trademark of Electronic Arts; this project is not affiliated with EA or Respawn.
