@@ -4,6 +4,42 @@
 
 ---
 
+## 0.3.3 — 2026-12-27
+
+### 中文
+
+**新增**
+- 回放缓冲时长可选:15 / 30 / 60 / 120 秒(之前固定 30 秒);回放开启期间时长下拉自动锁定。
+- 录制结束托盘提示显示摘要:时长 · 文件大小 · 平均码率 · 丢帧数;日志同时记录实际大小与码率。
+- 音频设备热插拔自恢复:录制中拔掉耳机、切换默认播放 / 麦克风设备或蓝牙短暂断开时,自动重新打开当前
+  默认设备继续录(设备暂不可用时持续重试,不丢整段声音)。
+- 托盘菜单新增「检查更新」:只有手动点击时才向 GitHub Releases API 查询最新版本,平时完全不联网。
+- 推送 `v*` 标签后 GitHub Actions 自动构建、自检并发布 Release(`.github/workflows/build.yml`)。
+
+**修复**
+- 录制 / 回放期间「音频分轨」复选框仍可点击的问题(现在和其余选项一起锁定)。
+- 修正 NVENC 实际编码格式的记录(影响回放缓冲的关键帧识别,同时重置每次录制的软件编码标记)。
+
+### English
+
+**Added**
+- Selectable replay buffer duration: 15 / 30 / 60 / 120 seconds (was fixed at 30); the selector locks
+  while the replay buffer is running.
+- Recording summary in the tray notification: duration · size · average bitrate · dropped frames;
+  the log now also records the actual file size and bitrate.
+- Automatic recovery from audio device changes: unplugging headphones, switching the default playback /
+  microphone device or a brief Bluetooth disconnect reopens capture on the current default device and
+  keeps recording (retries while no device is available).
+- "检查更新" (Check for updates) in the tray menu: the only network request, and only when clicked.
+- GitHub Actions builds, self-tests and publishes a release on `v*` tags.
+
+**Fixed**
+- The split-audio checkbox could still be toggled during recording/replay; now locked like the others.
+- NVENC actual codec tracking (replay keyframe detection) and resetting the software-encoder flag per
+  recording.
+
+---
+
 ## 0.3.2 — 2026-12-27
 
 ### 中文

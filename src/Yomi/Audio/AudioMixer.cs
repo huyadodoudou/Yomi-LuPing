@@ -18,16 +18,21 @@ public sealed class AudioMixer : IDisposable
     private const int Channels = MfWriter.AudioChannels;
     private const int ChunkFrames = 480; // 10 ms
 
-    private readonly WasapiLoopbackCapture? _gameCapture;
-    private readonly WasapiCapture? _micCapture;
-    private readonly BufferedWaveProvider? _gameBuffer;
-    private readonly BufferedWaveProvider? _micBuffer;
-    private readonly ISampleProvider? _gameChain;
-    private readonly ISampleProvider? _micChain;
+    private WasapiLoopbackCapture? _gameCapture;
+    private WasapiCapture? _micCapture;
+    private BufferedWaveProvider? _gameBuffer;
+    private BufferedWaveProvider? _micBuffer;
+    private ISampleProvider? _gameChain;
+    private ISampleProvider? _micChain;
     private readonly Action<int, byte[], int, long, long> _writePcm;
     private readonly float _gameVolume;
     private readonly float _micVolume;
     private readonly bool _separate;
+    private readonly bool _wantGame;
+    private readonly bool _wantMic;
+    private int _gameReopening;
+    private int _micReopening;
+    private volatile bool _disposed;
 
     private readonly object _gate = new();
     private readonly Queue<float> _gameQueue = new();
@@ -69,58 +74,193 @@ public sealed class AudioMixer : IDisposable
         _gameVolume = gameVolume;
         _micVolume = micVolume;
         _separate = separate;
+        _wantGame = captureGameAudio;
+        _wantMic = captureMic;
 
-        if (captureGameAudio)
-        {
-            try
-            {
-                _gameCapture = new WasapiLoopbackCapture();
-                _gameBuffer = new BufferedWaveProvider(_gameCapture.WaveFormat)
-                {
-                    DiscardOnBufferOverflow = true,
-                    BufferDuration = TimeSpan.FromSeconds(2),
-                    ReadFully = false,
-                };
-                _gameChain = BuildChain(_gameBuffer);
-                _gameCapture.RecordingStopped += (_, e) =>
-                {
-                    if (e.Exception is not null)
-                        Logger.Warn("Game audio capture stopped: " + e.Exception.Message);
-                };
-                _gameCapture.DataAvailable += (_, e) =>
-                {
-                    _gameBuffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
-                    Pump(_gameChain!, _gameBuffer, _gameQueue, _gamePumpBuffer);
-                };
-            }
-            catch (Exception ex) { Logger.Error("Game audio capture unavailable", ex); }
-        }
+        if (_wantGame) TryOpenGame();
+        if (_wantMic) TryOpenMic();
+    }
 
-        if (captureMic)
+    private bool TryOpenGame()
+    {
+        try
         {
-            try
+            var capture = new WasapiLoopbackCapture();
+            var buffer = new BufferedWaveProvider(capture.WaveFormat)
             {
-                _micCapture = new WasapiCapture();
-                _micBuffer = new BufferedWaveProvider(_micCapture.WaveFormat)
+                DiscardOnBufferOverflow = true,
+                BufferDuration = TimeSpan.FromSeconds(2),
+                ReadFully = false,
+            };
+            var chain = BuildChain(buffer);
+            capture.DataAvailable += (_, e) =>
+            {
+                try
                 {
-                    DiscardOnBufferOverflow = true,
-                    BufferDuration = TimeSpan.FromSeconds(2),
-                    ReadFully = false,
-                };
-                _micChain = BuildChain(_micBuffer);
-                _micCapture.RecordingStopped += (_, e) =>
-                {
-                    if (e.Exception is not null)
-                        Logger.Warn("Microphone capture stopped: " + e.Exception.Message);
-                };
-                _micCapture.DataAvailable += (_, e) =>
-                {
-                    _micBuffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
-                    Pump(_micChain!, _micBuffer, _micQueue, _micPumpBuffer);
-                };
-            }
-            catch (Exception ex) { Logger.Error("Microphone capture unavailable", ex); }
+                    buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+                    Pump(chain, buffer, _gameQueue, _gamePumpBuffer);
+                }
+                catch (Exception ex) { Logger.Error("Game audio pump failed", ex); }
+            };
+            capture.RecordingStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    Logger.Warn("Game audio capture stopped: " + e.Exception.Message);
+                ScheduleReopen(isGame: true);
+            };
+            _gameCapture = capture;
+            _gameBuffer = buffer;
+            _gameChain = chain;
+            return true;
         }
+        catch (Exception ex)
+        {
+            Logger.Error("Game audio capture unavailable", ex);
+            return false;
+        }
+    }
+
+    private bool TryOpenMic()
+    {
+        try
+        {
+            var capture = new WasapiCapture();
+            var buffer = new BufferedWaveProvider(capture.WaveFormat)
+            {
+                DiscardOnBufferOverflow = true,
+                BufferDuration = TimeSpan.FromSeconds(2),
+                ReadFully = false,
+            };
+            var chain = BuildChain(buffer);
+            capture.DataAvailable += (_, e) =>
+            {
+                try
+                {
+                    buffer.AddSamples(e.Buffer, 0, e.BytesRecorded);
+                    Pump(chain, buffer, _micQueue, _micPumpBuffer);
+                }
+                catch (Exception ex) { Logger.Error("Mic audio pump failed", ex); }
+            };
+            capture.RecordingStopped += (_, e) =>
+            {
+                if (e.Exception is not null)
+                    Logger.Warn("Microphone capture stopped: " + e.Exception.Message);
+                ScheduleReopen(isGame: false);
+            };
+            _micCapture = capture;
+            _micBuffer = buffer;
+            _micChain = chain;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Logger.Error("Microphone capture unavailable", ex);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Called when a capture device stops while recording (unplugged headset,
+    /// switched default output device...). The dead device is dropped and a new
+    /// capture is opened on whatever the current default device is, retrying
+    /// until one works: the recording continues instead of losing all sound.
+    /// </summary>
+    private void ScheduleReopen(bool isGame)
+    {
+        if (!_running || _disposed) return;
+        if (isGame)
+        {
+            if (Interlocked.Exchange(ref _gameReopening, 1) != 0) return;
+        }
+        else
+        {
+            if (Interlocked.Exchange(ref _micReopening, 1) != 0) return;
+        }
+        Task.Run(() => ReopenLoop(isGame));
+    }
+
+    private void ReopenLoop(bool isGame)
+    {
+        try
+        {
+            Logger.Warn(isGame
+                ? "Game audio device lost; reopening capture on the current default device"
+                : "Microphone device lost; reopening capture on the current default device");
+
+            if (isGame) CloseGame();
+            else CloseMic();
+
+            var attempts = 0;
+            while (_running && !_disposed)
+            {
+                bool opened;
+                if (isGame)
+                {
+                    opened = TryOpenGame();
+                    if (opened)
+                    {
+                        try { _gameCapture!.StartRecording(); }
+                        catch (Exception ex)
+                        {
+                            Logger.Warn("Game audio reopen start failed: " + ex.Message);
+                            CloseGame();
+                            opened = false;
+                        }
+                    }
+                }
+                else
+                {
+                    opened = TryOpenMic();
+                    if (opened)
+                    {
+                        try { _micCapture!.StartRecording(); }
+                        catch (Exception ex)
+                        {
+                            Logger.Warn("Microphone reopen start failed: " + ex.Message);
+                            CloseMic();
+                            opened = false;
+                        }
+                    }
+                }
+                if (opened)
+                {
+                    Logger.Info(isGame ? "Game audio capture reopened" : "Microphone capture reopened");
+                    return;
+                }
+                attempts++;
+                if (attempts == 1)
+                    Logger.Warn(isGame
+                        ? "No playback device available yet; will keep retrying"
+                        : "No microphone available yet; will keep retrying");
+                Thread.Sleep(attempts < 3 ? 1000 : 3000);
+            }
+        }
+        catch (Exception ex) { Logger.Error("Audio device reopen failed", ex); }
+        finally
+        {
+            if (isGame) Interlocked.Exchange(ref _gameReopening, 0);
+            else Interlocked.Exchange(ref _micReopening, 0);
+        }
+    }
+
+    private void CloseGame()
+    {
+        var capture = _gameCapture;
+        _gameCapture = null;
+        _gameBuffer = null;
+        _gameChain = null;
+        try { capture?.StopRecording(); } catch { }
+        try { capture?.Dispose(); } catch { }
+    }
+
+    private void CloseMic()
+    {
+        var capture = _micCapture;
+        _micCapture = null;
+        _micBuffer = null;
+        _micChain = null;
+        try { capture?.StopRecording(); } catch { }
+        try { capture?.Dispose(); } catch { }
     }
 
     /// <summary>48 kHz stereo float chain on top of a raw device buffer.</summary>
@@ -203,9 +343,6 @@ public sealed class AudioMixer : IDisposable
     /// </summary>
     public void Start(System.Diagnostics.Stopwatch? timeline = null)
     {
-        _gameCapture?.StartRecording();
-        _micCapture?.StartRecording();
-
         _clock.Restart();
         _timestampOrigin = timeline is null
             ? 0
@@ -219,6 +356,24 @@ public sealed class AudioMixer : IDisposable
         _lastAudioTime = long.MinValue;
         _depthSmoothFrames = -1;
         _running = true;
+
+        // Devices can disappear between construction and start; recover the same
+        // way as a device pulled out mid-recording.
+        if (_wantGame && _gameCapture is null) TryOpenGame();
+        if (_wantMic && _micCapture is null) TryOpenMic();
+        try { _gameCapture?.StartRecording(); }
+        catch (Exception ex)
+        {
+            Logger.Warn("Game audio start failed: " + ex.Message);
+            ScheduleReopen(isGame: true);
+        }
+        try { _micCapture?.StartRecording(); }
+        catch (Exception ex)
+        {
+            Logger.Warn("Microphone start failed: " + ex.Message);
+            ScheduleReopen(isGame: false);
+        }
+
         _thread = new Thread(MixerLoop) { IsBackground = true, Name = "Yomi audio mixer", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
         Logger.Info(_separate ? "Audio mixer started (2 tracks: game / mic)" : "Audio mixer started");
@@ -394,9 +549,10 @@ public sealed class AudioMixer : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         Stop();
-        _gameCapture?.Dispose();
-        _micCapture?.Dispose();
+        CloseGame();
+        CloseMic();
     }
 }
 

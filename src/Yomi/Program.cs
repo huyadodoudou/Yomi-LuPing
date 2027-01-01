@@ -16,6 +16,15 @@ internal static class Program
             var log = Path.Combine(Path.GetTempPath(), "yomi-selftest.log");
             Environment.Exit(SelfTest.Run(log));
         }
+        if (args.Length > 1 && args[1] == "--check-update")
+        {
+            var log = Path.Combine(Path.GetTempPath(), "yomi-update.log");
+            var info = UpdateChecker.CheckAsync().GetAwaiter().GetResult();
+            File.WriteAllText(log, info is null
+                ? "check failed"
+                : $"current={info.Current} latest={info.Latest} hasUpdate={info.HasUpdate} url={info.ReleaseUrl}");
+            Environment.Exit(info is null ? 1 : 0);
+        }
         // Verification-only entry points are compiled out of Release builds: a
         // shipped recorder should not contain a hidden "screenshot a window to a
         // file" mode, which is exactly the kind of feature heuristic AV engines

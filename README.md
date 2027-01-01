@@ -7,7 +7,7 @@
 ![platform](https://img.shields.io/badge/platform-Windows%2010%202004%2B%20%7C%2011-0078D6?style=flat-square)
 ![runtime](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-orange?style=flat-square)
-![version](https://img.shields.io/badge/version-0.3.2-da292a?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.3-da292a?style=flat-square)
 ![safe](https://img.shields.io/badge/%E4%B8%8D%E6%B3%A8%E5%85%A5%20%2F%20%E4%B8%8D%E6%8C%82%E9%92%A9%E5%AD%90%20%2F%20%E4%B8%8D%E8%AF%BB%E5%86%85%E5%AD%98-2ea44f?style=flat-square)
 
 [简体中文](#简体中文) · [English](#english) · [下载](#下载哪个) · [常见问题](#常见问题)
@@ -38,8 +38,8 @@
 
 | 文件 | 是什么 | 大小 | 适合谁 |
 |---|---|---|---|
-| **Yomi-Setup-0.3.2.exe** | 安装版 | 约 77 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
-| **Yomi-0.3.2-win-x64.zip** | 绿色版 | 约 77 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
+| **Yomi-Setup-0.3.3.exe** | 安装版 | 约 55 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
+| **Yomi-0.3.3-win-x64.zip** | 绿色版 | 约 55 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
 | SHA256SUMS.txt | 校验值 | 1 KB | 想确认下载没被篡改/没下载坏的人 |
 
 两个包都是**自包含**的:里面已经带了 .NET 运行时,对方**不需要装任何东西**。
@@ -48,7 +48,7 @@
 
 #### 方式一:安装版(推荐)
 
-1. 双击 `Yomi-Setup-0.3.2.exe`。
+1. 双击 `Yomi-Setup-0.3.3.exe`。
 2. 安装位置默认是 `C:\Users\你的用户名\AppData\Local\Programs\Yomi`,想放 D 盘就点「浏览...
    」改。
    > 默认位置**不需要管理员权限**,也不会弹 UAC。请别装到 `C:\Program Files`(那里需要管理员权限,程序自己也会拒绝写入)。
@@ -79,7 +79,7 @@
 2. 打开 Yomi,「采集」下拉里找到游戏窗口,点「刷新」可以重新扫描。Apex 的窗口通常排在前面。
 3. 帧率 / 码率 / 编码格式保持默认就能用:**60 FPS · 20 Mbps · 自动**。
 4. 按 `F9` 或点红色「开始录制」,再按 `F9` 停止。文件自动存到 `视频\Yomi`。
-5. 想要"刚刚那波"的片段:先在界面勾上「回放缓冲」,它会在后台一直保留最近 30 秒,打完按 `F8` 立刻存成文件。
+5. 想要"刚刚那波"的片段:先在界面勾上「回放缓冲」,时长可以选 15 / 30 / 60 / 120 秒(默认 30 秒),打完按 `F8` 立刻存成文件。
 
 ### 快捷键
 
@@ -101,7 +101,7 @@
 | 游戏声音 | 开 | 通过 WASAPI 环回录系统播放的声音 |
 | 麦克风 | 关 | 需要在 Windows 隐私设置里允许桌面应用访问麦克风 |
 | 音频分轨 | 关 | 游戏声和麦克风各存一条独立音轨(剪辑时可以单独调音量) |
-| 回放缓冲 | 关 | 后台常驻最近 30 秒,`F8` 立刻保存,不占磁盘 |
+| 回放缓冲 | 关 | 后台常驻最近 15 / 30 / 60 / 120 秒(可选,默认 30),`F8` 立刻保存,不占磁盘 |
 | 保存目录 | `视频\Yomi` | 可以改成任何本地目录;不要用 `# % ?` 这类字符,也不要放网络盘 |
 
 界面上改任何一项都会**立刻写盘**,关窗口不会丢。
@@ -114,6 +114,8 @@
 | 画面卡 / 音画不同步 | 磁盘太慢(机械盘、网络盘)、码率超出编码能力 | 录到本地 SSD;降码率或降帧率。界面状态栏有丢帧数,丢帧多就是这个原因 |
 | 游戏变卡了 | 硬件编码器不可用,退回了 CPU 编码 | 看状态栏:显示"软件编码"就是在用 CPU。更新显卡驱动通常能恢复 |
 | 没有声音 | 没勾"游戏声音",或系统没有正在使用的播放设备 | 勾上选项;确认系统默认播放设备在工作。状态栏会显示识别到几路音频 |
+| 录制中拔了耳机 / 切了蓝牙后没声音 | 默认音频设备变了 | 0.3.3 起会自动重新打开当前默认设备并继续录,日志里能看到 "audio capture reopened";自动重连期间可能短暂无声 |
+| 怎么知道有没有新版本 | — | 托盘图标右键 → 「检查更新」。只有你手动点时才会联网查询,平时完全不联网 |
 | 画面外围有黄色边框 | Windows 采集窗口时的系统提示 | 系统行为,不是 bug,任何窗口采集工具都有 |
 | 找不到游戏窗口 | 游戏是全屏独占,或窗口列表还没刷新 | 切成无边框窗口,点「刷新」 |
 | 文件太大 | 码率或分辨率偏高 | 把码率从 20 降到 10~15;或者编码格式选 HEVC(同画质约省 30-40%) |
@@ -159,8 +161,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 
 | 产物 | 说明 |
 |---|---|
-| `Yomi-Setup-0.3.2.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
-| `Yomi-0.3.2-win-x64.zip` | 绿色版 |
+| `Yomi-Setup-0.3.3.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
+| `Yomi-0.3.3-win-x64.zip` | 绿色版 |
 | `SHA256SUMS.txt` | 两个包的 SHA256 |
 
 只编译不打包:
@@ -178,8 +180,12 @@ Yomi.exe --selftest
 静默安装(脚本化用):
 
 ```
-Yomi-Setup-0.3.2.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.3.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
+
+自动发布:推送 `v*` 标签后,GitHub Actions 会运行 `tools/pack.ps1`、自检并自动创建 Release
+(上传安装版、绿色版、校验值;正文取自 [`docs/release-notes.md`](docs/release-notes.md))。
+工作流文件:`.github/workflows/build.yml`。
 
 ### 目录结构
 
@@ -194,7 +200,8 @@ src/Yomi.Setup/      安装器(net48:选目录 / 桌面快捷方式 / 安装后�
 src/Yomi.Uninstall/  卸载器(net48,随安装目录分发)
 tools/pack.ps1       发布 → 卸载器 → 安装器 → 绿色版 → 校验和
 tools/dist/          绿色版顶层模板(启动 / 快捷方式 / 使用说明)
-docs/                截图
+docs/                截图、Release 说明
+.github/workflows/   推送 / 标签触发的自动构建与发布
 ```
 
 ### 技术管线
@@ -224,6 +231,9 @@ Media Foundation SinkWriter → MP4 (H.264 + AAC 128 kbps, fragmented)
 | 录像 | 你设置的保存目录,默认 `视频\Yomi` |
 | 设置 | `%LOCALAPPDATA%\Yomi\config.json` |
 | 日志 | `%LOCALAPPDATA%\Yomi\logs\app.log` |
+
+**联网与隐私**:程序平时**完全不联网**,不收集任何数据、不发送遥测。只有你在托盘菜单里点「检查更新」时,
+才会向 GitHub Releases API 发一次普通的 HTTPS GET 请求(仅用于获取最新版本号),不会上传任何本机信息。
 
 ### 许可:个人免费玩,禁止商用
 
@@ -269,8 +279,8 @@ From the [Releases](../../releases) page. Both packages contain the same program
 
 | File | What it is | Size | Who it is for |
 |---|---|---|---|
-| **Yomi-Setup-0.3.2.exe** | Installer | ~77 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
-| **Yomi-0.3.2-win-x64.zip** | Portable | ~77 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
+| **Yomi-Setup-0.3.3.exe** | Installer | ~55 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
+| **Yomi-0.3.3-win-x64.zip** | Portable | ~55 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
 | SHA256SUMS.txt | Checksums | 1 KB | Verify a download |
 
 Both are **self-contained**: the .NET runtime is inside, nothing needs to be installed first.
@@ -279,7 +289,7 @@ Both are **self-contained**: the .NET runtime is inside, nothing needs to be ins
 
 #### Option A: installer (recommended)
 
-1. Run `Yomi-Setup-0.3.2.exe`.
+1. Run `Yomi-Setup-0.3.3.exe`.
 2. The default location is `%LOCALAPPDATA%\Programs\Yomi`; click **浏览… (Browse)** to pick another
    drive. Keep it somewhere you can write to — `C:\Program Files` needs administrator rights and the
    installer will refuse it.
@@ -316,8 +326,8 @@ left alone on purpose.
 2. Open Yomi, pick the game window in the **Capture** dropdown (use 刷新 to rescan).
 3. Leave the defaults: **60 FPS · 20 Mbps · Auto**.
 4. Press `F9` (or the red button) to start, `F9` again to stop. Files land in `Videos\Yomi`.
-5. For "that last fight": enable **Replay buffer**, it keeps the last 30 seconds in memory, and
-   `F8` writes them to a file instantly.
+5. For "that last fight": enable **Replay buffer** (15 / 30 / 60 / 120 seconds, default 30), and
+   `F8` writes the recent moments to a file instantly.
 
 ### Hotkeys
 
@@ -340,7 +350,7 @@ looks for, and this project does not use it.
 | Game audio | On | WASAPI loopback of the playback device |
 | Microphone | Off | Windows privacy settings must allow desktop apps to use the microphone |
 | Separate audio tracks | Off | Store game and mic as two tracks, so you can balance them in an editor |
-| Replay buffer | Off | Keeps the last 30 seconds in memory, `F8` saves them |
+| Replay buffer | Off | Keeps the last 15 / 30 / 60 / 120 seconds in memory (selectable, default 30), `F8` saves them |
 | Output folder | `Videos\Yomi` | Any local folder. Avoid `# % ?` in the path, avoid network drives |
 
 Every change is written to disk immediately; closing the window never loses settings.
@@ -353,6 +363,8 @@ Every change is written to disk immediately; closing the window never loses sett
 | Stutter / out-of-sync audio | Slow disk (HDD, network share) or bitrate beyond what the encoder can do | Record to an SSD; lower bitrate or FPS. The status line shows a dropped-frame count |
 | The game got slower | No hardware encoder, so encoding fell back to the CPU | Check the status line: "软件编码" means CPU encoding. Updating the GPU driver usually fixes it |
 | No audio | "Game audio" unchecked, or no active playback device | Enable it; check the default playback device. The status line shows how many audio endpoints were found |
+| Unplugged headphones / switched to Bluetooth and lost sound | The default audio device changed | Since 0.3.3 the capture reopens on the current default device automatically (log: "audio capture reopened"); there can be a brief silent gap while it reconnects |
+| How to check for updates | — | Tray icon → "检查更新" (Check for updates). Only runs when you click it; the app never goes online by itself |
 | Yellow border around the capture | A Windows capture indicator | System behaviour, every window-capture tool shows it |
 | Game window not listed | Exclusive fullscreen, or the list is stale | Switch to borderless, press 刷新 |
 | Huge files | Bitrate/resolution too high | Drop from 20 to 10–15 Mbps, or pick HEVC (30–40 % smaller at the same quality) |
@@ -410,10 +422,14 @@ writes `%TEMP%\yomi-selftest.log` and should print `ALL PASSED`):
 Yomi.exe --selftest
 ```
 
+Pushing a `v*` tag makes GitHub Actions run `tools/pack.ps1`, self-test, and publish a release with
+the installer, portable zip and checksums (`.github/workflows/build.yml`, release body from
+[`docs/release-notes.md`](docs/release-notes.md)).
+
 Unattended install:
 
 ```
-Yomi-Setup-0.3.2.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.3.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 ### Where files live
@@ -423,6 +439,10 @@ Yomi-Setup-0.3.2.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 | Recordings | The folder you chose, default `Videos\Yomi` |
 | Settings | `%LOCALAPPDATA%\Yomi\config.json` |
 | Logs | `%LOCALAPPDATA%\Yomi\logs\app.log` |
+
+**Network & privacy**: the app makes **no network connections by default** and collects no data or
+telemetry. Only clicking "检查更新" in the tray menu sends a single plain HTTPS GET to the GitHub
+Releases API (to read the latest version number); nothing about your machine is uploaded.
 
 ### License — free for players, no commercial use
 

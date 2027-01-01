@@ -1,0 +1,61 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build packages
+        shell: pwsh
+        run: ./tools/pack.ps1
+
+      # Informational on CI runners (they have no GPU / WGC desktop), but the log
+      # is still attached for inspection. Local releases are verified with ALL PASSED.
+      - name: Self-test (informational)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path "dist/Yomi.exe") -ArgumentList "--selftest" -Wait -PassThru
+          if (Test-Path "$env:TEMP/yomi-selftest.log") { Get-Content "$env:TEMP/yomi-selftest.log" | Select-Object -Last 40 }
+          Write-Host "selftest exit code: $($p.ExitCode)"
+
+      - name: Publish release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $ver = $tag.TrimStart('v')
+          $setup = "Yomi-Setup-$ver.exe"
+          $zip = "Yomi-$ver-win-x64.zip"
+          $hasRelease = $false
+          try {
+            gh release view $tag --json tagName *> $null
+            $hasRelease = ($LASTEXITCODE -eq 0)
+          } catch {
+            $hasRelease = $false
+          }
+          if ($hasRelease) {
+            gh release upload $tag $setup $zip SHA256SUMS.txt --clobber
+            gh release edit $tag --title "Yomi $ver" --notes-file docs/release-notes.md
+          } else {
+            gh release create $tag $setup $zip SHA256SUMS.txt --title "Yomi $ver" --notes-file docs/release-notes.md --verify-tag
+          }

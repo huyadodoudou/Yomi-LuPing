@@ -33,7 +33,9 @@ public sealed class MainForm : Form
     private Label _statusLabel = null!;
     private Label _sizeHint = null!;
     private ApexCheckBox _replayCheck = null!;
+    private ApexDropdown _replaySecondsCombo = null!;
     private ApexButton _saveReplayButton = null!;
+    private bool _checkingUpdate;
     private HotkeyBox _recordHotkeyBox = null!;
     private HotkeyBox _replayHotkeyBox = null!;
     private bool _exiting;
@@ -77,6 +79,7 @@ public sealed class MainForm : Form
         _gameAudioCheck.CheckedChanged += (_, _) => PersistSettings();
         _micCheck.CheckedChanged += (_, _) => PersistSettings();
         _splitAudioCheck.CheckedChanged += (_, _) => PersistSettings();
+        _replaySecondsCombo.SelectedIndexChanged += (_, _) => PersistSettings();
         _outputBox.Leave += (_, _) => PersistSettings();
         _uiTimer = new System.Windows.Forms.Timer { Interval = 500 };
         _uiTimer.Tick += (_, _) => UpdateStatus();
@@ -215,12 +218,24 @@ public sealed class MainForm : Form
         y += 24;
         _replayCheck = new ApexCheckBox
         {
-            Text = $"最近 {_config.ReplaySeconds} 秒",
+            Text = "开启回放缓冲",
             Location = new Point(left, y),
-            Width = 150,
+            Width = 130,
         };
         _replayCheck.CheckedChanged += (_, _) => ToggleReplayBuffer();
         Controls.Add(_replayCheck);
+        _replaySecondsCombo = new ApexDropdown
+        {
+            Location = new Point(left + 136, y - 1),
+            Width = 100,
+        };
+        _replaySecondsCombo.SetItems(new[] { "15 秒", "30 秒", "60 秒", "120 秒" }, $"{_config.ReplaySeconds} 秒");
+        if (_replaySecondsCombo.SelectedIndex < 0)
+        {
+            _config.ReplaySeconds = 30;
+            _replaySecondsCombo.SelectedIndex = 1;
+        }
+        Controls.Add(_replaySecondsCombo);
         _saveReplayButton = new ApexButton
         {
             Text = $"保存回放  {_config.ReplayHotkey}",
@@ -444,6 +459,7 @@ public sealed class MainForm : Form
         menu.Items.Add("开始/停止录制", null, (_, _) => ToggleRecording());
         menu.Items.Add("打开录像文件夹", null, (_, _) => OpenOutputFolder());
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add($"检查更新 (当前 v{UpdateChecker.CurrentVersion})", null, async (_, _) => await CheckForUpdatesAsync());
         menu.Items.Add("退出", null, (_, _) => { _exiting = true; Close(); });
         _tray.ContextMenuStrip = menu;
         _tray.DoubleClick += (_, _) => { Show(); WindowState = FormWindowState.Normal; Activate(); };
@@ -532,6 +548,7 @@ public sealed class MainForm : Form
         _config.CaptureGameAudio = _gameAudioCheck.Checked;
         _config.CaptureMic = _micCheck.Checked;
         _config.SeparateAudioTracks = _splitAudioCheck.Checked;
+        _config.ReplaySeconds = Math.Clamp(LeadingInt(_replaySecondsCombo, 30), 5, 300);
         _config.Codec = GetCodecKey();
         var directory = _outputBox.Text.Trim();
         _config.OutputDirectory = directory.Length > 0 ? directory : new AppConfig().OutputDirectory;
@@ -609,7 +626,7 @@ public sealed class MainForm : Form
         {
             _d3d ??= D3DContext.Create();
             var recorder = new Recorder(_d3d);
-            recorder.Stopped += OnRecorderStopped;
+            recorder.Stopped += file => OnRecorderStopped(recorder, file);
             if (!recorder.Start(target, _config))
             {
                 recorder.Dispose();
@@ -668,7 +685,7 @@ public sealed class MainForm : Form
             {
                 _d3d ??= D3DContext.Create();
                 var recorder = new Recorder(_d3d);
-                recorder.Stopped += OnRecorderStopped;
+                recorder.Stopped += file => OnRecorderStopped(recorder, file);
                 recorder.ReplaySaved += OnReplaySaved;
                 recorder.ReplayStopped += OnReplayStopped;
                 if (!recorder.StartReplay(target, _config))
@@ -766,9 +783,10 @@ public sealed class MainForm : Form
         OnRecordingEnded();
     }
 
-    private void OnRecorderStopped(string? file)
+    private void OnRecorderStopped(Recorder source, string? file)
     {
         if (IsDisposed || !IsHandleCreated) return;
+        var summary = source.LastSummary;
         try
         {
             BeginInvoke(() =>
@@ -781,7 +799,10 @@ public sealed class MainForm : Form
                 }
                 OnRecordingEnded();
                 if (file is not null && _tray is not null)
-                    _tray.ShowBalloonTip(2000, "Yomi", "录像已保存:\n" + file, ToolTipIcon.Info);
+                {
+                    var detail = summary is null ? "" : $" ({summary})";
+                    _tray.ShowBalloonTip(2500, "Yomi", $"录像已保存{detail}\n{file}", ToolTipIcon.Info);
+                }
             });
         }
         catch (InvalidOperationException)
@@ -827,7 +848,53 @@ public sealed class MainForm : Form
         _cursorCheck.Enabled = enabled;
         _gameAudioCheck.Enabled = enabled;
         _micCheck.Enabled = enabled;
+        _splitAudioCheck.Enabled = enabled;
+        _replaySecondsCombo.Enabled = enabled;
         _outputBox.Enabled = enabled;
+    }
+
+    /// <summary>
+    /// Manual "check for updates": the only network request the app ever makes,
+    /// only when the user asks from the tray menu. Nothing is sent but a plain
+    /// GET for the latest release info.
+    /// </summary>
+    private async Task CheckForUpdatesAsync()
+    {
+        if (_checkingUpdate) return;
+        _checkingUpdate = true;
+        try
+        {
+            var info = await UpdateChecker.CheckAsync();
+            if (IsDisposed) return;
+            if (info is null)
+            {
+                if (SuppressDialogs) { Logger.Warn("Update check failed"); return; }
+                MessageBox.Show(this, "检查更新失败:无法连接 GitHub,请检查网络后重试。", "Yomi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (!info.HasUpdate)
+            {
+                if (SuppressDialogs) { Logger.Info("Update check: already latest " + info.Current); return; }
+                MessageBox.Show(this, $"当前已是最新版本 (v{info.Current})。", "Yomi",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (SuppressDialogs) { Logger.Info($"Update check: newer {info.Latest} available"); return; }
+            var answer = MessageBox.Show(this,
+                $"发现新版本 {info.Latest}(当前 v{info.Current})。\n\n是否打开发布页面下载?",
+                "Yomi", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            if (answer == DialogResult.Yes)
+                Process.Start(new ProcessStartInfo(info.ReleaseUrl) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Logger.Warn("Update check UI failed: " + ex.Message);
+        }
+        finally
+        {
+            _checkingUpdate = false;
+        }
     }
 
     private void UpdateStatus()

@@ -60,6 +60,10 @@ public sealed class Recorder : IDisposable
     private readonly List<Task> _saveTasks = new();
 
     public string? CurrentFile { get; private set; }
+
+    /// <summary>Short one-line result of the last finished recording (duration · size · average bitrate · dropped).</summary>
+    public string? LastSummary { get; private set; }
+
     public bool IsRecording => _running && !_replayMode;
     public bool IsReplayBuffering => _running && _replayMode;
     public int FramesWritten => _framesWritten;
@@ -113,6 +117,9 @@ public sealed class Recorder : IDisposable
             _framesWritten = 0;
             _dropsLimiter = 0;
             _dropsEncoder = 0;
+            _useCpuSamples = false;
+            _actualCodec = NvencCodec.H264;
+            LastSummary = null;
             _captureSrAnchor = long.MinValue;
             Array.Clear(_fpsBuckets);
             _frameTimesMs.Clear();
@@ -176,6 +183,7 @@ public sealed class Recorder : IDisposable
             requestedCodec, out var actualCodec);
         if (_nvenc is not null)
         {
+            _actualCodec = actualCodec;
             try
             {
                 var writer = new MfWriter(_filePath, null, _converter.Width, _converter.Height, fps, bitrate,
@@ -224,6 +232,7 @@ public sealed class Recorder : IDisposable
                 _nvenc.Dispose();
                 _nvenc = null;
                 _writer = null;
+                _actualCodec = NvencCodec.H264;
             }
         }
 
@@ -233,6 +242,7 @@ public sealed class Recorder : IDisposable
             _h264 = HardwareH264Encoder.TryCreate(_d3d, _deviceManager, _converter.Width, _converter.Height, fps, bitrate);
             if (_h264 is not null)
             {
+                _actualCodec = NvencCodec.H264;
                 try
                 {
                     var writer = new MfWriter(_filePath, null, _converter.Width, _converter.Height, fps, bitrate,
@@ -748,7 +758,13 @@ public sealed class Recorder : IDisposable
             return;
         }
 
-        Logger.Info($"Recording stopped ({_framesWritten} frames, {FramesDropped} dropped ({_dropsLimiter} fps-limit, {_dropsEncoder} encoder), {_clock.Elapsed.TotalSeconds:F1}s, avg {CurrentFps:F1} fps) -> {CurrentFile}");
+        var fileBytes = 0L;
+        try { if (File.Exists(CurrentFile)) fileBytes = new FileInfo(CurrentFile).Length; } catch { }
+        var avgMbps = _clock.Elapsed.TotalSeconds > 0.1
+            ? fileBytes * 8.0 / _clock.Elapsed.TotalSeconds / 1_000_000.0
+            : 0;
+        LastSummary = $"{FormatDuration(_clock.Elapsed)} · {FormatSize(fileBytes)} · 平均 {avgMbps:F1} Mbps · 丢帧 {FramesDropped}";
+        Logger.Info($"Recording stopped ({_framesWritten} frames, {FramesDropped} dropped ({_dropsLimiter} fps-limit, {_dropsEncoder} encoder), {_clock.Elapsed.TotalSeconds:F1}s, avg {CurrentFps:F1} fps, {FormatSize(fileBytes)}, {avgMbps:F1} Mbps) -> {CurrentFile}");
         var seconds = (int)_clock.Elapsed.TotalSeconds + 1;
         var buckets = _fpsBuckets.Take(Math.Min(seconds, _fpsBuckets.Length)).Where(b => b > 0).ToArray();
         if (buckets.Length > 0)
@@ -761,6 +777,16 @@ public sealed class Recorder : IDisposable
         }
         Stopped?.Invoke(CurrentFile);
     }
+
+    private static string FormatDuration(TimeSpan span) =>
+        span.TotalHours >= 1 ? $"{(int)span.TotalHours:00}:{span.Minutes:00}:{span.Seconds:00}" : $"{span.Minutes:00}:{span.Seconds:00}";
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1024L * 1024 * 1024 => $"{bytes / (1024.0 * 1024 * 1024):F2} GB",
+        >= 1024L * 1024 => $"{bytes / (1024.0 * 1024):F1} MB",
+        _ => $"{bytes / 1024.0:F0} KB",
+    };
 
     private void CleanupLocked()
     {
