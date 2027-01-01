@@ -4,6 +4,47 @@
 
 ---
 
+## 0.3.6 — 2026-12-27
+
+### 中文
+
+**卸载按钮与用户数据清理**
+- 主窗口右下角新增「卸载」按钮:已安装版直接打开卸载确认框;录制/回放期间自动锁定。
+- 卸载确认框改为自绘对话框,带两个**默认不勾选**的选项:
+  - 「同时删除用户设置和日志」(`%LOCALAPPDATA%\Yomi`)
+  - 「同时删除录像文件」(只删除保存目录里符合 `Yomi_yyyyMMdd_HHmmss.mp4` / `Yomi_Replay_*.mp4` 命名规则的文件,
+    不会动目录里的其他文件;目录空了才删目录)
+- 绿色版点「卸载」会说明要删除的文件夹,并提供同样的勾选项,清理后退出。
+- 静默卸载支持 `/DELUSER=1`、`/DELREC=1`(不传则保持原行为:保留用户数据)。
+- 卸载完成提示会告知数据是已删除还是已保留。
+
+**反作弊复查**
+- 重新核对源码:主程序没有任何进程 API(无 `OpenProcess`/读写内存/远程线程/键盘钩子/输入模拟),
+  只调用官方 WGC/D3D11/Media Foundation/NVENC/WASAPI 与窗口枚举、`RegisterHotKey`、电源和定时器 API;
+  唯一联网是用户手动点击「检查更新」;安装器/卸载器只结束 Yomi 自己的进程。详见 README 复查清单。
+
+### English
+
+**Uninstall button and user-data cleanup**
+- New **卸载** button at the bottom-right of the app window: installed builds open the uninstall
+  confirmation dialog; the button is locked while recording/replaying.
+- The uninstall dialog is now a custom form with two opt-in checkboxes (both unchecked by default):
+  delete user settings/logs (`%LOCALAPPDATA%\Yomi`), and delete Yomi-generated recordings only
+  (files matching `Yomi_yyyyMMdd_HHmmss.mp4` / `Yomi_Replay_*.mp4`; other files in the folder are
+  untouched and the folder is removed only when empty).
+- The portable build explains the folder to delete and offers the same cleanup options before exiting.
+- Silent uninstall accepts `/DELUSER=1` and `/DELREC=1` (defaults keep user data as before).
+- Completion message reports whether user data was deleted or kept.
+
+**Anti-cheat re-audit**
+- Re-checked the source: the main app contains no process APIs (no `OpenProcess`, memory read/write,
+  remote threads, keyboard hooks or input simulation); it only uses official WGC/D3D11/Media
+  Foundation/NVENC/WASAPI plus window enumeration, `RegisterHotKey`, power and timer APIs. The only
+  network call is the manual update check. Installer/uninstaller only terminate Yomi's own process.
+  See the checklist in the README.
+
+---
+
 ## 0.3.5 — 2026-12-27
 
 ### 中文

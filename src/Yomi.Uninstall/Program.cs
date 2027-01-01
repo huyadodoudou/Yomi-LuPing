@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -30,7 +31,9 @@ namespace Yomi.Uninstall
             var silent = Array.Exists(args, a => string.Equals(a, "/S", StringComparison.OrdinalIgnoreCase));
             if (args.Length >= 2 && string.Equals(args[0], "--purge", StringComparison.OrdinalIgnoreCase))
                 return Purge(args[1], args.Length > 2 ? args[2] : null,
-                    args.Length > 3 ? args[3] == "1" : silent);
+                    args.Length > 3 ? args[3] == "1" : silent,
+                    args.Length > 4 && args[4] == "1",
+                    args.Length > 5 && args[5] == "1");
 
             var directory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             if (string.IsNullOrEmpty(directory))
@@ -39,18 +42,21 @@ namespace Yomi.Uninstall
                 return 1;
             }
 
+            var deleteUserData = Array.Exists(args, a => string.Equals(a, "/DELUSER=1", StringComparison.OrdinalIgnoreCase));
+            var deleteRecordings = Array.Exists(args, a => string.Equals(a, "/DELREC=1", StringComparison.OrdinalIgnoreCase));
             if (!silent)
             {
-                var answer = MessageBox.Show(
-                    "确定要卸载 Yomi 录屏吗?\n\n" +
-                    "将删除: " + directory + " 里由 Yomi 安装的全部文件," +
-                    "以及桌面快捷方式、「开始」菜单快捷方式和「应用和功能」里的条目。\n\n" +
-                    "录像文件、设置和日志不会被删除。",
-                    "卸载 Yomi 录屏", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                if (answer != DialogResult.Yes) return 1;
+                using (var dialog = new UninstallDialog(directory))
+                {
+                    if (dialog.ShowDialog() != DialogResult.OK) return 1;
+                    deleteUserData = dialog.DeleteUserData;
+                    deleteRecordings = dialog.DeleteRecordings;
+                }
             }
 
             KillRunningApp(directory);
+            if (deleteUserData || deleteRecordings)
+                CleanUserData(deleteUserData, deleteRecordings);
             Yomi.Setup.InstallInfo.RemoveRegistryEntries();
             TryDelete(Yomi.Setup.InstallInfo.DesktopShortcut);
             TryDelete(Yomi.Setup.InstallInfo.StartMenuShortcut);
@@ -64,7 +70,10 @@ namespace Yomi.Uninstall
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
-                    Arguments = "--purge \"" + directory + "\" " + Process.GetCurrentProcess().Id + " " + (silent ? "1" : "0"),
+                    Arguments = "--purge \"" + directory + "\" " + Process.GetCurrentProcess().Id +
+                                " " + (silent ? "1" : "0") +
+                                " " + (deleteUserData ? "1" : "0") +
+                                " " + (deleteRecordings ? "1" : "0"),
                 };
                 Process.Start(info);
                 return 0;
@@ -79,7 +88,8 @@ namespace Yomi.Uninstall
         }
 
         /// <summary>Runs from %TEMP%: waits for the original uninstaller to exit, then deletes Yomi's files.</summary>
-        private static int Purge(string directory, string parentProcessId, bool silent)
+        private static int Purge(string directory, string parentProcessId, bool silent,
+            bool deletedUserData, bool deletedRecordings)
         {
             try { directory = Path.GetFullPath(directory); }
             catch { return 1; }
@@ -138,21 +148,128 @@ namespace Yomi.Uninstall
 
             if (!silent)
             {
+                string dataNote;
+                if (deletedUserData && deletedRecordings)
+                    dataNote = "用户设置、日志和录像文件已按选择删除。";
+                else if (deletedUserData)
+                    dataNote = "用户设置和日志已删除;录像文件已保留。";
+                else if (deletedRecordings)
+                    dataNote = "录像文件已删除;用户设置和日志已保留。";
+                else
+                    dataNote = "录像文件、设置和日志已保留。";
+
                 if (!success)
                     MessageBox.Show(
                         "卸载未完全完成,请手动删除这个文件夹:\n\n" + directory,
                         "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 else if (userFilesKept)
                     MessageBox.Show(
-                        "Yomi 的文件已卸载。\n\n这个文件夹里还有你自己的文件,已原样保留:\n" + directory + "\n\n" +
-                        "录像文件、设置和日志已保留。",
+                        "Yomi 的文件已卸载。\n\n这个文件夹里还有你自己的文件,已原样保留:\n" + directory + "\n\n" + dataNote,
                         "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else
                     MessageBox.Show(
-                        "Yomi 录屏 已卸载。\n\n录像文件、设置和日志已保留。",
+                        "Yomi 录屏 已卸载。\n\n" + dataNote,
                         "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             return success ? 0 : 1;
+        }
+
+        private static readonly Regex RecordingPattern = new Regex(
+            @"^Yomi_(?:Replay_)?\d{8}_\d{6}(?:_\d{3})?\.mp4$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        /// <summary>Opt-in cleanup of the app's own user data (never anything else in those folders).</summary>
+        private static void CleanUserData(bool deleteSettings, bool deleteRecordings)
+        {
+            var settingsDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Yomi");
+            if (deleteRecordings)
+            {
+                var outputDir = ReadOutputDirectory(settingsDir);
+                if (string.IsNullOrEmpty(outputDir))
+                    outputDir = Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Yomi");
+                DeleteRecordings(outputDir);
+            }
+            if (deleteSettings)
+            {
+                try { if (Directory.Exists(settingsDir)) Directory.Delete(settingsDir, true); }
+                catch { }
+            }
+        }
+
+        private static string ReadOutputDirectory(string settingsDir)
+        {
+            try
+            {
+                var config = Path.Combine(settingsDir, "config.json");
+                if (!File.Exists(config)) return null;
+                var text = File.ReadAllText(config);
+                var match = Regex.Match(text, "\"outputDirectory\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                return match.Success ? UnescapeJsonString(match.Groups[1].Value) : null;
+            }
+            catch { return null; }
+        }
+
+        private static string UnescapeJsonString(string value)
+        {
+            var sb = new System.Text.StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                var c = value[i];
+                if (c != '\\' || i + 1 >= value.Length) { sb.Append(c); continue; }
+                i++;
+                switch (value[i])
+                {
+                    case '\\': sb.Append('\\'); break;
+                    case '"': sb.Append('"'); break;
+                    case '/': sb.Append('/'); break;
+                    case 'b': sb.Append('\b'); break;
+                    case 'f': sb.Append('\f'); break;
+                    case 'n': sb.Append('\n'); break;
+                    case 'r': sb.Append('\r'); break;
+                    case 't': sb.Append('\t'); break;
+                    case 'u':
+                        if (i + 4 < value.Length &&
+                            ushort.TryParse(value.Substring(i + 1, 4),
+                                System.Globalization.NumberStyles.HexNumber,
+                                System.Globalization.CultureInfo.InvariantCulture, out var code))
+                        {
+                            sb.Append((char)code);
+                            i += 4;
+                        }
+                        break;
+                    default: sb.Append(value[i]); break;
+                }
+            }
+            return sb.ToString();
+        }
+
+        private static void DeleteRecordings(string outputDirectory)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(outputDirectory)) return;
+                var full = Path.GetFullPath(outputDirectory);
+                if (IsDriveRoot(full) || !Directory.Exists(full)) return;
+                foreach (var file in Directory.GetFiles(full, "Yomi_*.mp4", SearchOption.TopDirectoryOnly))
+                {
+                    if (!RecordingPattern.IsMatch(Path.GetFileName(file))) continue;
+                    try
+                    {
+                        File.SetAttributes(file, FileAttributes.Normal);
+                        File.Delete(file);
+                    }
+                    catch { }
+                }
+                try
+                {
+                    if (Directory.Exists(full) && Directory.GetFileSystemEntries(full).Length == 0)
+                        Directory.Delete(full, false);
+                }
+                catch { }
+            }
+            catch { }
         }
 
         private static bool IsDriveRoot(string directory)

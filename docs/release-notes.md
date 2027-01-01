@@ -6,29 +6,33 @@ Apex 轻量录屏:低延迟、低占用、完全不接触游戏进程。
 
 | 文件 / File | 说明 / What |
 |---|---|
-| **Yomi-Setup-0.3.5.exe** | 安装版:可选安装目录(任意可写文件夹)、桌面快捷方式、安装后启动;自带卸载项。全程当前用户范围,不需要管理员权限。<br>Installer: any writable folder, optional desktop shortcut, optional launch after install, proper uninstall entry. Per-user, no admin rights. |
-| **Yomi-0.3.5-win-x64.zip** | 绿色版:解压后双击「启动 Yomi.cmd」,不写注册表。<br>Portable: unzip, run `启动 Yomi.cmd`, nothing written to the registry. |
+| **Yomi-Setup-0.3.6.exe** | 安装版:可选安装目录(任意可写文件夹)、桌面快捷方式、安装后启动;自带卸载项。全程当前用户范围,不需要管理员权限。<br>Installer: any writable folder, optional desktop shortcut, optional launch after install, proper uninstall entry. Per-user, no admin rights. |
+| **Yomi-0.3.6-win-x64.zip** | 绿色版:解压后双击「启动 Yomi.cmd」,不写注册表。<br>Portable: unzip, run `启动 Yomi.cmd`, nothing written to the registry. |
 | **SHA256SUMS.txt** | 两个包的 SHA256 校验值。<br>Checksums for both packages. |
 
 Source code: 下面的 Source code (zip / tar.gz) 由 GitHub 自动生成。
 
-## 这一版 / What's in 0.3.5
+## 这一版 / What's in 0.3.6
 
-- **任意文件夹都能装**:除磁盘根目录外,任意可写文件夹都可以(不要求空目录)。装进已有其他文件的目录时,
-  卸载只删除 Yomi 自己安装的文件,原有文件原样保留。
-- **卸载更稳**:卸载器内置安装文件列表作兜底,安装清单 `.yomi-manifest.txt` 被删掉也能精准卸载;
-  目录空了就整删目录,还有用户文件就只删 Yomi 的文件并保留目录;完成提示会说明是哪种情况。
-- **音频热路径优化**:无分配环形缓冲替换 `Queue<float>`,WASAPI 回调批量拷贝,降低音频线程 CPU 占用,
-  音画同步回归测试保持通过。
-- 其余功能与 0.3.4 相同。
+- **主窗口右下角新增「卸载」按钮**:已安装版打开卸载确认框;绿色版说明要删的文件夹并可先清理用户数据。
+  录制/回放期间按钮自动锁定。
+- **卸载时可勾选删除用户数据**(默认不勾选):
+  - 同时删除用户设置和日志 (`%LOCALAPPDATA%\Yomi`)
+  - 同时删除录像文件(只删保存目录里 `Yomi_*.mp4` 这种本程序生成的录像,不碰其他文件)
+  勾上后可把软件相关的文件彻底清掉;不勾则保持原来的保留行为。
+- **静默卸载**新增 `/DELUSER=1`、`/DELREC=1` 参数(脚本化用)。
+- **反作弊复查**:重新核对源码,主程序不调用任何进程/内存/注入/钩子/输入模拟 API,
+  只走官方 WGC/D3D11/Media Foundation/NVENC/WASAPI 与 `RegisterHotKey`;唯一联网是用户手动点「检查更新」;
+  安装器/卸载器只结束 Yomi 自己的进程。详细清单见 README「运行时代码复查清单」。
 
 **English**
-- **Install into any folder** (except drive roots): an existing folder with other files is fine;
-  uninstall removes only Yomi's own files and leaves the rest untouched.
-- **More robust uninstall**: the uninstaller embeds a fallback file list, so it stays precise even if
-  the manifest is deleted; removes the folder when empty, keeps it (and user files) otherwise.
-- **Audio hot path optimization**: allocation-free ring buffer instead of `Queue<float>`, bulk copies
-  in WASAPI callbacks, lower audio-thread CPU; A/V sync regression tests still pass.
+- New **卸载** button bottom-right of the app window; installed builds open the uninstall dialog, the
+  portable build explains the folder to delete and offers user-data cleanup first.
+- Uninstall dialog has opt-in checkboxes (unchecked by default) to also delete settings/logs
+  (`%LOCALAPPDATA%\Yomi`) and Yomi-generated recordings only (`Yomi_*.mp4` in the output folder).
+- Silent uninstall supports `/DELUSER=1` and `/DELREC=1`.
+- Anti-cheat re-audit: no process/memory/injection/hook/input APIs in the main app; only official
+  Windows capture/encoding APIs and `RegisterHotKey`; single manual update-check network call.
 
 ## 要求 / Requirements
 

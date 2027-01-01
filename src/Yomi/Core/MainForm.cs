@@ -38,7 +38,9 @@ public sealed class MainForm : Form
     private bool _checkingUpdate;
     private HotkeyBox _recordHotkeyBox = null!;
     private HotkeyBox _replayHotkeyBox = null!;
+    private ApexButton _uninstallButton = null!;
     private bool _exiting;
+    private bool _skipSaveOnClose;
 
     private bool _dragging;
     private Point _dragOffset;
@@ -327,6 +329,18 @@ public sealed class MainForm : Form
             Font = ApexTheme.Font(9f, FontStyle.Bold),
         };
         Controls.Add(_statusLabel);
+
+        // Bottom-right: one-button uninstall. Installed builds hand over to
+        // uninst.exe (which shows the option to delete user data); the portable
+        // build explains the folder to remove and can clean user data first.
+        _uninstallButton = new ApexButton
+        {
+            Text = "卸载",
+            Location = new Point(ClientSize.Width - 26 - 84, ClientSize.Height - 30),
+            Size = new Size(84, 24),
+        };
+        _uninstallButton.Click += (_, _) => StartUninstall();
+        Controls.Add(_uninstallButton);
     }
 
     private Label ChromeButton(string glyph, int x, Action onClick)
@@ -851,6 +865,67 @@ public sealed class MainForm : Form
         _splitAudioCheck.Enabled = enabled;
         _replaySecondsCombo.Enabled = enabled;
         _outputBox.Enabled = enabled;
+        _uninstallButton.Enabled = enabled;
+    }
+
+    /// <summary>
+    /// Bottom-right uninstall button. Installed builds start uninst.exe (same
+    /// dialog as Settings → Apps, including the opt-in cleanup of user data).
+    /// The portable build cannot be "uninstalled" from the registry, so it
+    /// explains which folder to delete and offers to clean selected user data.
+    /// </summary>
+    private void StartUninstall()
+    {
+        if (_recorder is not null) return;
+        var baseDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        var uninstaller = Path.Combine(baseDir, "uninst.exe");
+        if (File.Exists(uninstaller))
+        {
+            try
+            {
+                Logger.Info("Starting uninstaller: " + uninstaller);
+                Process.Start(new ProcessStartInfo(uninstaller)
+                {
+                    UseShellExecute = true,
+                    WorkingDirectory = baseDir,
+                });
+            }
+            catch (Exception ex)
+            {
+                Logger.Error("Failed to start uninstaller", ex);
+                Warn("无法启动卸载程序: " + ex.Message);
+            }
+            return;
+        }
+
+        if (SuppressDialogs)
+        {
+            Logger.Info("Uninstall clicked (portable build)");
+            return;
+        }
+
+        var folder = Directory.GetParent(baseDir)?.FullName ?? baseDir;
+        using var dialog = new UninstallDialog(folder);
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+        // Do not write config.json back after the user asked to remove it.
+        _skipSaveOnClose = true;
+        _exiting = true;
+        Close();
+
+        var cleaned = new List<string>();
+        if (dialog.DeleteRecordings)
+        {
+            var removed = UserData.DeleteRecordings(_config.OutputDirectory);
+            cleaned.Add($"录像文件 {removed} 个");
+        }
+        if (dialog.DeleteUserData && UserData.DeleteSettingsAndLogs())
+            cleaned.Add("设置和日志");
+
+        var prefix = cleaned.Count > 0 ? string.Join("、", cleaned) + " 已清除。\n\n" : "";
+        MessageBox.Show(
+            prefix + "请手动删除软件文件夹完成卸载:\n" + folder,
+            "Yomi", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     /// <summary>
@@ -1018,9 +1093,12 @@ public sealed class MainForm : Form
         }
 
         // Read the UI one last time: settings changed since the last save must
-        // survive closing the window.
-        SaveSettingsFromUi();
-        _config.Save();
+        // survive closing the window. Skipped when the user asked to wipe them.
+        if (!_skipSaveOnClose)
+        {
+            SaveSettingsFromUi();
+            _config.Save();
+        }
         _uiTimer?.Stop();
         _hotkey?.Dispose();
         _tray?.Dispose();
