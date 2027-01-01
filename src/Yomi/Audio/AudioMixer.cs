@@ -35,8 +35,8 @@ public sealed class AudioMixer : IDisposable
     private volatile bool _disposed;
 
     private readonly object _gate = new();
-    private readonly Queue<float> _gameQueue = new();
-    private readonly Queue<float> _micQueue = new();
+    private readonly FloatRing _gameQueue = new(8192);
+    private readonly FloatRing _micQueue = new(8192);
     private long _timestampOrigin;
     private long _lastAudioTime = long.MinValue;
     /// <summary>Smoothed capture-to-stamp delay, in sample frames (-1 = unset).</summary>
@@ -315,7 +315,7 @@ public sealed class AudioMixer : IDisposable
         }
     }
 
-    private void Pump(ISampleProvider chain, BufferedWaveProvider buffer, Queue<float> queue, float[] tmp)
+    private void Pump(ISampleProvider chain, BufferedWaveProvider buffer, FloatRing queue, float[] tmp)
     {
         try
         {
@@ -325,10 +325,12 @@ public sealed class AudioMixer : IDisposable
                 if (n <= 0) break;
                 lock (_gate)
                 {
-                    for (var i = 0; i < n; i++) queue.Enqueue(tmp[i]);
+                    // Bulk copy instead of one call per sample: this path runs
+                    // on the WASAPI callback thread several hundred times a second.
+                    queue.EnqueueRange(tmp, n);
                     // Never let a stalled writer grow the queue without bound.
                     var max = SampleRate * Channels * 5;
-                    while (queue.Count > max) queue.Dequeue();
+                    if (queue.Count > max) queue.DequeueMany(queue.Count - max);
                 }
             }
         }
@@ -447,10 +449,12 @@ public sealed class AudioMixer : IDisposable
 
                 for (var i = 0; i < chunk; i++)
                 {
-                    var gl = _gameQueue.Count > 0 ? _gameQueue.Dequeue() : 0f;
-                    var gr = _gameQueue.Count > 0 ? _gameQueue.Dequeue() : 0f;
-                    var ml = _micQueue.Count > 0 ? _micQueue.Dequeue() : 0f;
-                    var mr = _micQueue.Count > 0 ? _micQueue.Dequeue() : 0f;
+                    // Dequeue() returns 0 when a queue runs empty, which is the
+                    // silence that keeps the timeline aligned with the video clock.
+                    var gl = _gameQueue.Dequeue();
+                    var gr = _gameQueue.Dequeue();
+                    var ml = _micQueue.Dequeue();
+                    var mr = _micQueue.Dequeue();
                     if (_separate)
                     {
                         _gameBufferFloats[i * 2] = Math.Clamp(gl * _gameVolume, -1f, 1f);
@@ -524,7 +528,7 @@ public sealed class AudioMixer : IDisposable
     /// samples. This absorbs the difference between the audio device clock and
     /// the system clock, which otherwise shifts A/V sync over long recordings.
     /// </summary>
-    private static void DropExcess(Queue<float> queue)
+    private static void DropExcess(FloatRing queue)
     {
         const int targetFrames = SampleRate / 10; // 100 ms
         var depthFrames = queue.Count / Channels;
@@ -532,7 +536,81 @@ public sealed class AudioMixer : IDisposable
         if (error <= ChunkFrames / 4) return;
         // Shave at most a fraction of a chunk per tick so it stays inaudible.
         var drop = Math.Min(error, ChunkFrames / 8) * Channels;
-        for (var i = 0; i < drop && queue.Count > 0; i++) queue.Dequeue();
+        queue.DequeueMany(drop);
+    }
+
+    /// <summary>
+    /// Allocation-free circular buffer of interleaved float samples. Replaces
+    /// Queue&lt;float&gt; in the audio path: one array copy per WASAPI callback
+    /// instead of one call per sample, and no resize churn once warmed up.
+    /// </summary>
+    private sealed class FloatRing
+    {
+        private float[] _data;
+        private int _mask;
+        private int _head;
+        private int _count;
+
+        public FloatRing(int initialCapacity)
+        {
+            var capacity = 16;
+            while (capacity < initialCapacity) capacity <<= 1;
+            _data = new float[capacity];
+            _mask = capacity - 1;
+        }
+
+        public int Count => _count;
+
+        public void Clear()
+        {
+            _head = 0;
+            _count = 0;
+        }
+
+        public void EnqueueRange(float[] source, int count)
+        {
+            if (count <= 0) return;
+            EnsureCapacity(_count + count);
+            var tail = (_head + _count) & _mask;
+            var first = Math.Min(count, _data.Length - tail);
+            Array.Copy(source, 0, _data, tail, first);
+            if (first < count) Array.Copy(source, first, _data, 0, count - first);
+            _count += count;
+        }
+
+        public float Dequeue()
+        {
+            if (_count == 0) return 0f;
+            var value = _data[_head];
+            _head = (_head + 1) & _mask;
+            _count--;
+            return value;
+        }
+
+        public void DequeueMany(int count)
+        {
+            if (count <= 0) return;
+            if (count > _count) count = _count;
+            _head = (_head + count) & _mask;
+            _count -= count;
+        }
+
+        private void EnsureCapacity(int needed)
+        {
+            if (needed <= _data.Length) return;
+            var capacity = _data.Length;
+            while (capacity < needed) capacity <<= 1;
+            var next = new float[capacity];
+            if (_count > 0)
+            {
+                var first = Math.Min(_count, _data.Length - _head);
+                Array.Copy(_data, _head, next, 0, first);
+                if (first < _count) Array.Copy(_data, 0, next, first, _count - first);
+            }
+            _data = next;
+            _mask = capacity - 1;
+            _head = 0;
+        }
     }
 
     public void Stop()

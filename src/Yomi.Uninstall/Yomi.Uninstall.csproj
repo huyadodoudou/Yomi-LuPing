@@ -21,15 +21,17 @@
     <Company>Yomi</Company>
     <Description>Yomi 录屏卸载程序</Description>
     <Copyright>© 2026 Yomi</Copyright>
-    <Version>0.3.4</Version>
-    <FileVersion>0.3.4.0</FileVersion>
-    <InformationalVersion>0.3.4</InformationalVersion>
+    <Version>0.3.5</Version>
+    <FileVersion>0.3.5.0</FileVersion>
+    <InformationalVersion>0.3.5</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <Reference Include="System.Windows.Forms" />
     <Compile Include="..\Yomi.Setup\InstallInfo.cs" Link="InstallInfo.cs" />
+    <EmbeddedResource Include="..\..\build\installed-files.txt" LogicalName="installed-files.txt"
+                      Condition="Exists('..\..\build\installed-files.txt')" />
   </ItemGroup>
 
 </Project>

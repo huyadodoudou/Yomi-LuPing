@@ -335,18 +335,6 @@ namespace Yomi.Setup
                         InstallInfo.AppName);
                     return false;
                 }
-                if (Directory.Exists(full))
-                {
-                    var existing = Directory.GetFileSystemEntries(full);
-                    if (existing.Length > 0 && !Installer.IsExistingInstall(full))
-                    {
-                        MessageBox.Show(this,
-                            "这个文件夹里已经有其他文件:\n\n" + full + "\n\n" +
-                            "请换一个空文件夹,或者新建一个子文件夹(例如 " + Path.Combine(full, "Yomi") + ")。",
-                            InstallInfo.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        return false;
-                    }
-                }
                 Directory.CreateDirectory(full);
                 var probe = Path.Combine(full, ".yomi-write-test");
                 File.WriteAllText(probe, "ok");
@@ -398,8 +386,11 @@ namespace Yomi.Setup
                 {
                     _busy = false;
                     if (Silent) { Close(); return; }
+                    var extra = result.MixedFolder
+                        ? "\n\n注意:这个文件夹里原来就有其他文件,它们已全部保留;\n卸载时只删除 Yomi 自己安装的文件,不会动它们。"
+                        : "";
                     MessageBox.Show(this,
-                        "安装完成。\n\n位置: " + result.Directory + "\n文件: " + result.Files + " 个\n\n" +
+                        "安装完成。\n\n位置: " + result.Directory + "\n文件: " + result.Files + " 个" + extra + "\n\n" +
                         "卸载:Windows 设置 → 应用 → 已安装的应用 → " + InstallInfo.AppName + "\n" +
                         "或者运行安装目录里的 " + InstallInfo.UninstallerName + "。\n\n" +
                         "录像不会随卸载删除(默认在 视频\\Yomi)。",

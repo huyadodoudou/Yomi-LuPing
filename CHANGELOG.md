@@ -4,6 +4,50 @@
 
 ---
 
+## 0.3.5 — 2026-12-27
+
+### 中文
+
+**安装 / 卸载**
+- 安装位置不再要求空文件夹:任意磁盘的任意可写文件夹都可以(磁盘根目录仍被拒绝),
+  装进已有其他文件的目录时卸载只删除 Yomi 自己安装的文件,目录里原有文件原样保留。
+- 卸载器内置一份安装文件列表作为兜底:即使安装目录里的 `.yomi-manifest.txt` 被删掉,
+  仍然只删 Yomi 的文件,不会误删同目录的用户文件。
+- 卸载完成提示会区分「整个目录已删除」和「Yomi 的文件已删除,目录里的其他文件已保留」;
+  升级安装照旧会清理上一版残留的旧文件。
+
+**性能**
+- 音频混音热路径:`Queue<float>` 换成无分配环形缓冲(FloatRing),WASAPI 回调路径改为整段
+  `Array.Copy` 批量写入、丢弃超额样本改为 O(1) 指针移动,减少逐样本入队/出队开销,
+  降低音频线程 CPU 占用;音画同步回归测试(两次录制)保持通过。
+
+**说明**
+- 主程序不改为 C++ 重写:热路径(WGC 采集、D3D11 着色器、NVENC、Media Foundation、WASAPI)
+  已经是原生代码,C# 只做调度;自定义原生 DLL 反而更接近反作弊重点关注的形态。详见 README「技术管线」。
+
+### English
+
+**Installer / uninstaller**
+- Any writable folder can be used (drive roots are still refused). Installing into a folder that
+  already contains other files is allowed; uninstall removes only the files Yomi installed and leaves
+  everything else in that folder untouched.
+- The uninstaller embeds a fallback file list, so even if `.yomi-manifest.txt` is deleted it still
+  removes only Yomi's files and never user files in the same folder.
+- The completion message distinguishes "folder removed" from "Yomi's files removed, your other files
+  were kept". Upgrades still clean up stale files from the previous version.
+
+**Performance**
+- Audio mixing hot path: replaced `Queue<float>` with an allocation-free ring buffer (FloatRing);
+  WASAPI callbacks now bulk-copy with `Array.Copy` and trimming excess samples is an O(1) pointer
+  move, reducing per-sample overhead and audio-thread CPU. A/V sync regression tests still pass.
+
+**Note**
+- No C++ rewrite of the main app: the hot paths (WGC capture, D3D11 shader, NVENC, Media Foundation,
+  WASAPI) are already native; C# only orchestrates them. A custom native DLL would look much more
+  like what anti-cheat heuristics watch for. See the README.
+
+---
+
 ## 0.3.4 — 2026-12-27
 
 ### 中文

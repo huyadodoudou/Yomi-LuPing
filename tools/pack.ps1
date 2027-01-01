@@ -39,6 +39,18 @@ if (-not $SkipPublish) {
 }
 if (-not (Test-Path (Join-Path $dist "Yomi.exe"))) { throw "dist\Yomi.exe is missing; run without -SkipPublish first" }
 
+# ---- file list embedded in the uninstaller ----
+# Fallback when the manifest in the install directory is missing: uninstall
+# must still delete only Yomi's own files, never other files in a shared folder.
+$installedList = Join-Path $build "installed-files.txt"
+$listFiles = @(Get-ChildItem $dist -Recurse -File | ForEach-Object {
+    $_.FullName.Substring($dist.Length + 1).Replace('\', '/')
+})
+$listFiles += "LICENSE"
+$listFiles += @(Get-ChildItem (Join-Path $root "tools\dist") -File -Filter *.txt | ForEach-Object { $_.Name })
+[System.IO.File]::WriteAllLines($installedList, ($listFiles | Sort-Object -Unique),
+    (New-Object System.Text.UTF8Encoding($false)))
+
 # ---- uninstaller (tiny .NET Framework exe, shipped inside the install dir) ----
 Write-Host "== build uninstaller"
 $uninstOut = Join-Path $build "uninst"

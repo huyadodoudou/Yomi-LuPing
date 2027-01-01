@@ -1,8 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -43,7 +43,7 @@ namespace Yomi.Uninstall
             {
                 var answer = MessageBox.Show(
                     "确定要卸载 Yomi 录屏吗?\n\n" +
-                    "将删除: " + directory + "\n" +
+                    "将删除: " + directory + " 里由 Yomi 安装的全部文件," +
                     "以及桌面快捷方式、「开始」菜单快捷方式和「应用和功能」里的条目。\n\n" +
                     "录像文件、设置和日志不会被删除。",
                     "卸载 Yomi 录屏", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
@@ -55,7 +55,7 @@ namespace Yomi.Uninstall
             TryDelete(Yomi.Setup.InstallInfo.DesktopShortcut);
             TryDelete(Yomi.Setup.InstallInfo.StartMenuShortcut);
 
-            // Hand the directory removal to a copy outside the directory.
+            // Hand the directory cleanup to a copy outside the directory.
             try
             {
                 var temp = Path.Combine(Path.GetTempPath(), "yomi-uninstall-" + Guid.NewGuid().ToString("N") + ".exe");
@@ -78,7 +78,7 @@ namespace Yomi.Uninstall
             }
         }
 
-        /// <summary>Runs from %TEMP%: waits for the original uninstaller to exit, then deletes the install files.</summary>
+        /// <summary>Runs from %TEMP%: waits for the original uninstaller to exit, then deletes Yomi's files.</summary>
         private static int Purge(string directory, string parentProcessId, bool silent)
         {
             try { directory = Path.GetFullPath(directory); }
@@ -86,12 +86,7 @@ namespace Yomi.Uninstall
 
             // Refuse to touch a drive root: a bad install path must never turn
             // "uninstall" into "format the drive".
-            var root = Path.GetPathRoot(directory);
-            if (string.IsNullOrEmpty(root) ||
-                string.Equals(directory.TrimEnd(Path.DirectorySeparatorChar),
-                              root.TrimEnd(Path.DirectorySeparatorChar),
-                              StringComparison.OrdinalIgnoreCase))
-                return 1;
+            if (IsDriveRoot(directory)) return 1;
 
             // Also refuse anything that is clearly not our install directory
             // (guards against someone calling `uninst.exe --purge <any folder>`).
@@ -105,12 +100,37 @@ namespace Yomi.Uninstall
             }
             Thread.Sleep(500);
 
+            var manifestPath = Path.Combine(directory, Yomi.Setup.InstallInfo.ManifestName);
+            string[] files = null;
+            try { if (File.Exists(manifestPath)) files = File.ReadAllLines(manifestPath); }
+            catch { }
+            if (files == null) files = LoadEmbeddedFileList();
+            var legacy = files == null;
+
             var success = false;
+            var userFilesKept = false;
             for (var attempt = 0; attempt < 20; attempt++)
             {
                 if (!Directory.Exists(directory)) { success = true; break; }
-                PurgeFiles(directory);
-                if (!Directory.Exists(directory)) { success = true; break; }
+                if (legacy)
+                {
+                    // Installation from before manifests existed: it lived in a
+                    // dedicated folder (verified by IsYomiInstall), so removing
+                    // the directory tree is safe.
+                    try { Directory.Delete(directory, true); } catch { }
+                    if (!Directory.Exists(directory)) { success = true; break; }
+                }
+                else
+                {
+                    var allGone = PurgeFiles(directory, files, manifestPath);
+                    if (allGone)
+                    {
+                        success = true;
+                        // Anything still in the folder was put there by the user.
+                        userFilesKept = Directory.Exists(directory);
+                        break;
+                    }
+                }
                 Thread.Sleep(500);
             }
 
@@ -118,16 +138,30 @@ namespace Yomi.Uninstall
 
             if (!silent)
             {
-                if (success)
-                    MessageBox.Show(
-                        "Yomi 录屏 已卸载。\n\n录像文件、设置和日志已保留。",
-                        "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                else
+                if (!success)
                     MessageBox.Show(
                         "卸载未完全完成,请手动删除这个文件夹:\n\n" + directory,
                         "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                else if (userFilesKept)
+                    MessageBox.Show(
+                        "Yomi 的文件已卸载。\n\n这个文件夹里还有你自己的文件,已原样保留:\n" + directory + "\n\n" +
+                        "录像文件、设置和日志已保留。",
+                        "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else
+                    MessageBox.Show(
+                        "Yomi 录屏 已卸载。\n\n录像文件、设置和日志已保留。",
+                        "卸载 Yomi 录屏", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             return success ? 0 : 1;
+        }
+
+        private static bool IsDriveRoot(string directory)
+        {
+            var root = Path.GetPathRoot(directory);
+            return string.IsNullOrEmpty(root) ||
+                   string.Equals(directory.TrimEnd(Path.DirectorySeparatorChar),
+                                 root.TrimEnd(Path.DirectorySeparatorChar),
+                                 StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsYomiInstall(string directory)
@@ -142,77 +176,100 @@ namespace Yomi.Uninstall
             catch { return false; }
         }
 
-        /// <summary>
-        /// Deletes only the files listed in the installer's manifest, then removes
-        /// directories that became empty. Anything the user put into the folder
-        /// themselves is left untouched.
-        /// </summary>
-        private static void PurgeFiles(string directory)
+        private static string[] LoadEmbeddedFileList()
         {
-            var manifest = Path.Combine(directory, Yomi.Setup.InstallInfo.ManifestName);
-            if (File.Exists(manifest))
+            try
             {
-                string[] lines;
-                try { lines = File.ReadAllLines(manifest); }
-                catch { lines = new string[0]; }
-                var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                var allDeleted = true;
-                foreach (var raw in lines)
+                using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("installed-files.txt"))
                 {
-                    var relative = (raw ?? "").Trim();
-                    if (relative.Length == 0) continue;
-                    string full;
-                    try { full = Path.GetFullPath(Path.Combine(directory, relative)); }
-                    catch { allDeleted = false; continue; }
-                    if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-                    try
+                    if (stream == null) return null;
+                    var lines = new List<string>();
+                    using (var reader = new StreamReader(stream))
                     {
-                        if (File.Exists(full))
+                        string line;
+                        while ((line = reader.ReadLine()) != null)
                         {
-                            File.SetAttributes(full, FileAttributes.Normal);
-                            File.Delete(full);
+                            line = line.Trim();
+                            if (line.Length > 0) lines.Add(line);
                         }
-                        if (File.Exists(full)) allDeleted = false;
                     }
-                    catch { allDeleted = false; }
+                    return lines.Count > 0 ? lines.ToArray() : null;
                 }
-                var uninstaller = Path.Combine(directory, Yomi.Setup.InstallInfo.UninstallerName);
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// Deletes only the files Yomi installed (the manifest, or the embedded
+        /// fallback list), then removes directories that became empty. Anything
+        /// the user put into the folder is left untouched.
+        /// </summary>
+        private static bool PurgeFiles(string directory, string[] files, string manifestPath)
+        {
+            var prefix = directory.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var allDeleted = true;
+            foreach (var raw in files)
+            {
+                var relative = (raw ?? "").Trim();
+                if (relative.Length == 0) continue;
+                if (string.Equals(relative, Yomi.Setup.InstallInfo.ManifestName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string full;
+                try { full = Path.GetFullPath(Path.Combine(directory, relative)); }
+                catch { allDeleted = false; continue; }
+                if (!full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
                 try
                 {
-                    if (File.Exists(uninstaller))
+                    if (File.Exists(full))
                     {
-                        File.SetAttributes(uninstaller, FileAttributes.Normal);
-                        File.Delete(uninstaller);
+                        File.SetAttributes(full, FileAttributes.Normal);
+                        File.Delete(full);
                     }
-                    if (File.Exists(uninstaller)) allDeleted = false;
+                    if (File.Exists(full)) allDeleted = false;
                 }
                 catch { allDeleted = false; }
-
-                // Keep the manifest for the next retry until every listed file is gone.
-                if (!allDeleted) return;
-                TryDelete(manifest);
             }
-            else
+
+            var uninstaller = Path.Combine(directory, Yomi.Setup.InstallInfo.UninstallerName);
+            try
             {
-                // Installation from before manifests existed: it is a dedicated
-                // install directory (verified by IsYomiInstall), so removing the
-                // directory tree is safe.
-                try { Directory.Delete(directory, true); return; }
-                catch { }
+                if (File.Exists(uninstaller))
+                {
+                    File.SetAttributes(uninstaller, FileAttributes.Normal);
+                    File.Delete(uninstaller);
+                }
+                if (File.Exists(uninstaller)) allDeleted = false;
             }
+            catch { allDeleted = false; }
 
-            // Remove now-empty subdirectories (deepest first), then the folder itself.
+            // Keep the manifest for the next retry until every listed file is gone.
+            if (!allDeleted) return false;
+            TryDelete(manifestPath);
+
+            // Prune empty subdirectories (deepest first), then the folder itself
+            // if nothing else lives there.
             try
             {
                 var dirs = Directory.GetDirectories(directory, "*", SearchOption.AllDirectories);
                 Array.Sort(dirs, (a, b) => b.Length.CompareTo(a.Length));
                 foreach (var dir in dirs)
                 {
-                    try { Directory.Delete(dir, false); } catch { }
+                    try
+                    {
+                        if (Directory.GetFileSystemEntries(dir).Length == 0)
+                            Directory.Delete(dir, false);
+                    }
+                    catch { }
                 }
-                Directory.Delete(directory, false);
             }
             catch { }
+            try
+            {
+                if (Directory.Exists(directory) && Directory.GetFileSystemEntries(directory).Length == 0)
+                    Directory.Delete(directory, false);
+            }
+            catch { }
+            return true;
         }
 
         /// <summary>The temp copy cannot delete itself while running; let cmd do it a moment later.</summary>

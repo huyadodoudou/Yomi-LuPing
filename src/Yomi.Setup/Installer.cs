@@ -20,6 +20,7 @@ namespace Yomi.Setup
             public string Directory;
             public int Files;
             public long Bytes;
+            public bool MixedFolder;
         }
 
         public static Result Install(string directory, bool desktopShortcut, bool startApp,
@@ -42,18 +43,15 @@ namespace Yomi.Setup
 
             Report("正在准备安装目录...", 2);
             System.IO.Directory.CreateDirectory(directory);
-            // Installing into a folder that already holds unrelated files would
-            // mix them with ours and make uninstall ambiguous. Only an empty
-            // folder or a previous Yomi install is accepted.
-            var existingEntries = System.IO.Directory.GetFileSystemEntries(directory);
-            if (existingEntries.Length > 0 && !IsExistingInstall(directory))
-                throw new InvalidOperationException(
-                    "这个文件夹里已经有其他文件,请换一个空文件夹或新建子文件夹(例如 " +
-                    Path.Combine(directory, "Yomi") + ")。");
+            // Any folder is fine (except a drive root): the uninstaller works
+            // from the manifest written below, so it removes only the files
+            // Yomi itself installed and leaves anything else in the folder alone.
+            var hadOtherFiles = System.IO.Directory.GetFileSystemEntries(directory).Length > 0
+                && !IsExistingInstall(directory);
             CloseRunningApp(directory);
 
             var oldManifest = ReadOldManifest(directory);
-            var result = new Result { Directory = directory };
+            var result = new Result { Directory = directory, MixedFolder = hadOtherFiles };
             var newManifest = new List<string>();
             using (var payload = OpenPayload())
             {
