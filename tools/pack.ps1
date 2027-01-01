@@ -42,6 +42,7 @@ if (-not (Test-Path (Join-Path $dist "Yomi.exe"))) { throw "dist\Yomi.exe is mis
 # ---- file list embedded in the uninstaller ----
 # Fallback when the manifest in the install directory is missing: uninstall
 # must still delete only Yomi's own files, never other files in a shared folder.
+if (-not (Test-Path $build)) { New-Item -ItemType Directory -Path $build | Out-Null }
 $installedList = Join-Path $build "installed-files.txt"
 $listFiles = @(Get-ChildItem $dist -Recurse -File | ForEach-Object {
     $_.FullName.Substring($dist.Length + 1).Replace('\', '/')
