@@ -73,7 +73,7 @@ public sealed class MainForm : Form
         InitTray();
         // Any change is written straight to config.json: a settings window that
         // only saves when you press record is not a settings window.
-        _windowCombo.SelectedIndexChanged += (_, _) => { _userPickedTarget = true; PersistSettings(); };
+        _windowCombo.SelectedIndexChanged += (_, _) => { _userPickedTarget = true; UpdateSizeHint(); PersistSettings(); };
         _fpsCombo.SelectedIndexChanged += (_, _) => PersistSettings();
         _bitrateCombo.SelectedIndexChanged += (_, _) => PersistSettings();
         _codecCombo.SelectedIndexChanged += (_, _) => PersistSettings();
@@ -142,12 +142,13 @@ public sealed class MainForm : Form
         Controls.Add(SectionCaption("码率  BITRATE", left + 124, y));
         Controls.Add(SectionCaption("编码格式  CODEC", left + 262, y));
         _fpsCombo = new ApexDropdown { Location = new Point(left, y + 20), Width = 100 };
-        _fpsCombo.SetItems(new[] { "30 FPS", "60 FPS", "120 FPS", "144 FPS" }, $"{_config.Fps} FPS");
+        _fpsCombo.SetItems(new[] { "30 FPS", "60 FPS", "72 FPS", "80 FPS", "120 FPS", "144 FPS" }, $"{_config.Fps} FPS");
         if (_fpsCombo.SelectedIndex < 0) _fpsCombo.SelectedIndex = 1;
+        _fpsCombo.SelectedIndexChanged += (_, _) => UpdateSizeHint();
         Controls.Add(_fpsCombo);
 
         _bitrateCombo = new ApexDropdown { Location = new Point(left + 124, y + 20), Width = 120 };
-        _bitrateCombo.SetItems(new[] { "10 Mbps", "20 Mbps", "25 Mbps", "40 Mbps", "60 Mbps" }, $"{_config.BitrateMbps} Mbps");
+        _bitrateCombo.SetItems(new[] { "10 Mbps", "20 Mbps", "25 Mbps", "30 Mbps", "40 Mbps", "60 Mbps", "80 Mbps" }, $"{_config.BitrateMbps} Mbps");
         if (_bitrateCombo.SelectedIndex < 0) _bitrateCombo.SelectedIndex = 2;
         _bitrateCombo.SelectedIndexChanged += (_, _) => UpdateSizeHint();
         Controls.Add(_bitrateCombo);
@@ -415,7 +416,7 @@ public sealed class MainForm : Form
 
         var previous = _windowCombo.SelectedItem as CaptureTarget;
         _windowCombo.SetItems(_targets, previous);
-        if (_windowCombo.SelectedIndex >= 0) return;
+        if (_windowCombo.SelectedIndex >= 0) { UpdateSizeHint(); return; }
 
         // Restore the remembered target: exact display string first (this also
         // covers monitor targets), then window title, then the game, then monitor 1.
@@ -428,6 +429,7 @@ public sealed class MainForm : Form
         if (index < 0) index = _targets.FindIndex(t => t.Title.Contains("Apex", StringComparison.OrdinalIgnoreCase));
         if (index < 0) index = _targets.FindIndex(t => t.Kind == CaptureTargetKind.Monitor);
         if (index >= 0) _windowCombo.SelectedIndex = index;
+        UpdateSizeHint();
     }
 
     private void InitHotkey()
@@ -494,7 +496,21 @@ public sealed class MainForm : Form
         var mbps = LeadingInt(_bitrateCombo, 20);
         var mbPerMinute = mbps * 60 / 8.0;   // Mbit/s * 60 s / 8 bit = MB per minute
         var gbPerHour = mbps * 3600 / 8.0 / 1000.0;
-        _sizeHint.Text = $"约 {mbPerMinute:F0} MB/分钟 · {gbPerHour:F1} GB/小时";
+        var hint = $"约 {mbPerMinute:F0} MB/分钟 · {gbPerHour:F1} GB/小时";
+        if (_windowCombo?.SelectedItem is CaptureTarget target && target.Width > 0 && target.Height > 0)
+        {
+            var fps = LeadingInt(_fpsCombo, 60);
+            // ~0.12 bits per pixel per frame keeps fast motion (FPS games) crisp;
+            // snap up to the next preset so the hint always maps to a real choice.
+            var recommended = target.Width * (long)target.Height * fps * 0.12 / 1_000_000.0;
+            foreach (var tier in new[] { 10, 20, 25, 30, 40, 60, 80 })
+            {
+                if (recommended <= tier) { recommended = tier; break; }
+            }
+            if (recommended > 80) recommended = 80;
+            hint += $" · 建议 {(int)recommended} Mbps";
+        }
+        _sizeHint.Text = hint;
     }
 
     private string GetCodecKey()

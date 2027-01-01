@@ -4,6 +4,58 @@
 
 ---
 
+## 0.3.7 — 2027-01-02
+
+### 中文
+
+**音画同步**
+- 修复录制开头视频整体落后音频数百毫秒:旧版第一帧触发编码器/音频初始化,初始化耗时被后续帧的合成器时间戳算进了视频时间轴。
+  现在先预热并清空音频设备,再重启共享时钟并启动混音;触发初始化的那一帧只作为第 0 帧(保持时间戳 0),
+  下一帧新鲜画面才把合成器时间锚定到共享时钟。
+- 音频采集回调缓冲从 NAudio 默认 100 ms 缩短到 20 ms(延迟和块状抖动降到 1/5),混音队列目标降到 40 ms,
+  时间戳严格单调且不重叠;仅开麦克风时也按麦克风队列深度补偿采集延迟。
+
+**采集节奏与画面**
+- WGC 采集循环改为事件驱动唤醒,每次排空帧池只保留最新一帧再处理,不再让旧帧积压造成重影、卡顿和延迟。
+- 根据显示器刷新率与录制帧率计算 WGC `MinUpdateInterval`(Windows 11 24H2+),把合成器交付节流到略高于目标帧率
+  (例如 165 Hz 录 60 → 约 82 fps、录 80 → 约 82 fps),显著减少挂着录制打游戏时 DWM 的额外拷贝;旧系统退回半帧间隔节流,
+  帧率限制器继续负责精确输出帧。
+- Windows 11 22H2+ 关闭黄色采集边框(`IsBorderRequired=false`),少一层合成开销。
+- 目标框架投影升级到 Windows SDK 10.0.26100(运行时下限仍为 Windows 10 2004,新 API 均有异常保护)。
+
+**界面与清晰度**
+- 帧率新增 **72 FPS**、**80 FPS**,共 30/60/72/80/120/144。
+- 码率新增 **30 Mbps**、**80 Mbps**,共 10/20/25/30/40/60/80;码率下方按当前分辨率与帧率显示「建议 N Mbps」。
+- 画面模糊时按建议提高码率即可;1080p60 约 20 Mbps、1440p 或 80 FPS 建议 30–60 Mbps。
+
+### English
+
+**A/V sync**
+- Fixed video trailing audio by hundreds of ms at the start: the first frame triggered encoder/audio init, and the
+  initialization time leaked into the video timeline through later compositor timestamps. Audio devices are now
+  primed and cleared first, then the shared clock and mixer start together; the trigger frame is only grid frame 0
+  (timestamp 0) and the next fresh frame anchors compositor time to the shared clock.
+- Audio capture callback buffer shortened from NAudio's default 100 ms to 20 ms (5x less latency and chunk jitter);
+  mixer queue target lowered to 40 ms, timestamps are strictly monotonic and non-overlapping, and mic-only
+  recordings also subtract their queue depth.
+
+**Capture pacing and picture**
+- WGC capture loop is event-driven and drains the frame pool, keeping only the newest frame - no stale-frame backlog
+  causing ghosting, stutter or lag.
+- WGC `MinUpdateInterval` (Windows 11 24H2+) is derived from display refresh rate and target FPS, throttling
+  compositor delivery to just above the target (e.g. 165 Hz at 60 → ~82 fps, at 80 → ~82 fps), cutting DWM copy
+  overhead while gaming; older Windows falls back to half-interval throttling plus the frame limiter.
+- Yellow capture border disabled on Windows 11 22H2+ (`IsBorderRequired=false`).
+- Windows SDK projection raised to 10.0.26100 (runtime floor stays Windows 10 2004; new APIs are guarded).
+
+**UI and clarity**
+- New **72 FPS** and **80 FPS** options (30/60/72/80/120/144).
+- New **30 Mbps** and **80 Mbps** tiers (10/20/25/30/40/60/80), plus a "建议 N Mbps" recommendation under the
+  bitrate box for the current resolution and FPS.
+- If video looks soft, pick the recommended bitrate: ~20 Mbps for 1080p60, 30–60 Mbps for 1440p or 80 FPS.
+
+---
+
 ## 0.3.6 — 2026-12-27
 
 ### 中文

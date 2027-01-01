@@ -133,8 +133,7 @@ public sealed class Recorder : IDisposable
 
             _capture = new WgcCapture(_d3d, target, config.CaptureCursor)
             {
-                // Ask the compositor for roughly one frame per output frame.
-                MinPollIntervalMs = Math.Max(2, (int)(_frameGrid.Interval / 10_000) - 1),
+                UpdateInterval = ComputeUpdateInterval(target, config.Fps),
             };
             _capture.FrameArrived += OnFrame;
             _capture.SourceClosed += () => Stop();
@@ -162,8 +161,35 @@ public sealed class Recorder : IDisposable
         }
     }
 
+    /// <summary>
+    /// Throttles how often WGC hands frames to the pool. WGC rounds the minimum
+    /// interval up to whole display refresh periods, so asking for exactly the
+    /// output interval makes a 144 Hz panel drop to 48 fps (every 3rd refresh)
+    /// when 60 fps is wanted - fewer real frames than the recording needs, with
+    /// the rest duplicated (the "jerky/ghosting" symptom). Picking k = floor(refresh
+    /// / fps) refresh periods, with half a period of margin, yields a capture
+    /// rate just above the target: 144 Hz@60 -> 72, 165 Hz@80 -> 82.5, 240 Hz@60
+    /// -> 60. The frame limiter still selects exact output frames. When the
+    /// refresh rate is unknown, half the output interval is a safe fallback.
+    /// </summary>
+    private static TimeSpan ComputeUpdateInterval(CaptureTarget target, int fps)
+    {
+        var clamped = Math.Clamp(fps, 1, 240);
+        var targetTicks = 10_000_000L / clamped;
+        var refresh = Win32.GetDisplayRefreshRate(target);
+        if (refresh <= 0) return TimeSpan.FromTicks(targetTicks / 2);
+        var k = Math.Max(1, refresh / clamped);
+        var intervalTicks = (long)((k - 0.5) * TimeSpan.TicksPerSecond / refresh);
+        if (intervalTicks < 0) intervalTicks = 0;
+        // Never set the floor above the target interval itself.
+        intervalTicks = Math.Min(intervalTicks, targetTicks - 1);
+        Logger.Info($"Display {refresh} Hz, target {clamped} fps -> WGC update interval {intervalTicks / 10_000.0:F1} ms");
+        return TimeSpan.FromTicks(intervalTicks);
+    }
+
     private void InitPipelineLocked(int width, int height)
     {
+        var initSw = Stopwatch.StartNew();
         _converter = new Nv12Converter(_d3d.Device, _d3d.Context);
         _converter.EnsureSize(width, height);
 
@@ -279,13 +305,19 @@ public sealed class Recorder : IDisposable
         // Double-buffered NV12 texture that the encoder may hold while capture moves on.
         _heldTexture = _d3d.Device.CreateTexture2D(_converter.Nv12.Description);
 
+        // Warm the audio devices up while the video clock is stopped, and clear
+        // their buffers right before the shared clock starts: the first audio
+        // sample and the first video frame then describe the same instant.
+        _audio?.Prime();
         _clock.Restart();
         _audio?.Start(_clock);
         _pipelineReady = true;
+        Logger.Info($"Pipeline ready in {initSw.ElapsedMilliseconds} ms (video clock and audio timeline start together)");
     }
 
     private void InitReplayPipelineLocked(int width, int height)
     {
+        var initSw = Stopwatch.StartNew();
         _converter = new Nv12Converter(_d3d.Device, _d3d.Context);
         _converter.EnsureSize(width, height);
         var fps = _config.Fps;
@@ -317,9 +349,11 @@ public sealed class Recorder : IDisposable
         }
 
         _heldTexture = _d3d.Device.CreateTexture2D(_converter.Nv12.Description);
+        _audio?.Prime();
         _clock.Restart();
         _audio?.Start(_clock);
         _pipelineReady = true;
+        Logger.Info($"Replay pipeline ready in {initSw.ElapsedMilliseconds} ms (video clock and audio timeline start together)");
     }
 
     /// <summary>
@@ -532,17 +566,34 @@ public sealed class Recorder : IDisposable
             try
             {
                 _frameTimer.Restart();
+                var initializedNow = false;
                 if (!_pipelineReady)
                 {
                     if (_replayMode) InitReplayPipelineLocked(width, height);
                     else InitPipelineLocked(width, height);
+                    initializedNow = true;
+                }
+                if (initializedNow)
+                {
+                    // The frame that triggered initialisation (and anything the
+                    // pool queued while the pipeline was being built) was
+                    // captured before the shared clock existed. Drop the queued
+                    // ones, keep this frame as grid frame 0 at clock ~0 (so a
+                    // static window still records), and do not use its stale
+                    // compositor timestamp as the anchor: the next fresh frame
+                    // anchors to the shared clock instead.
+                    _capture?.DiscardPending();
+                    _captureSrAnchor = long.MinValue;
+                    _heldTime = long.MinValue;
+                    _frameLimiter = new FrameRateLimiter(_config.Fps);
+                    _frameGrid = new FrameGrid(_config.Fps);
                 }
 
                 // Prefer the compositor timestamp of the frame over our callback
                 // arrival time: encoder stalls then no longer distort frame timing.
                 var arrival = _clock.ElapsedTicks * 10_000_000L / Stopwatch.Frequency;
                 var t = arrival;
-                if (captureTime != TimeSpan.Zero)
+                if (captureTime != TimeSpan.Zero && !initializedNow)
                 {
                     var sr = captureTime.Ticks;
                     if (_captureSrAnchor == long.MinValue)

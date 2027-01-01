@@ -7,7 +7,7 @@
 ![platform](https://img.shields.io/badge/platform-Windows%2010%202004%2B%20%7C%2011-0078D6?style=flat-square)
 ![runtime](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-orange?style=flat-square)
-![version](https://img.shields.io/badge/version-0.3.6-da292a?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.7-da292a?style=flat-square)
 ![safe](https://img.shields.io/badge/%E4%B8%8D%E6%B3%A8%E5%85%A5%20%2F%20%E4%B8%8D%E6%8C%82%E9%92%A9%E5%AD%90%20%2F%20%E4%B8%8D%E8%AF%BB%E5%86%85%E5%AD%98-2ea44f?style=flat-square)
 
 [简体中文](#简体中文) · [English](#english) · [下载](#下载哪个) · [常见问题](#常见问题)
@@ -27,7 +27,7 @@
 它和"大而全"的录屏软件的区别只有三点:
 
 - **不掉帧**:画面走 Windows 官方的 `Windows.Graphics.Capture`,由系统合成器把像素交给你,不抢游戏的主渲染管线;编码在显卡里做,CPU 基本不参与。
-- **不音画不同步**:所有帧时间都对齐到固定帧网格,音频按采样计数计时并补偿采集延迟。不会出现越录越偏、最后口型对不上。
+- **不音画不同步**:音频设备在计时开始前完成预热,之后视频时钟和音频时间线从同一时刻从 0 开始;所有帧时间对齐到固定帧网格,音频按采样计数计时并补偿采集延迟。不会出现开头差几百毫秒、越录越偏或最后口型对不上。
 - **不碰游戏进程**:不注入 DLL、不挂钩子、不装驱动、不读游戏内存、不模拟输入。这是硬约束,不是"我们没发现"。
 
 另外,它不会在你关掉之后继续吃显卡:停止录制就释放 D3D 设备和编码器会话,笔记本独显会立刻回到低功耗。
@@ -38,8 +38,8 @@
 
 | 文件 | 是什么 | 大小 | 适合谁 |
 |---|---|---|---|
-| **Yomi-Setup-0.3.6.exe** | 安装版 | 约 55 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
-| **Yomi-0.3.6-win-x64.zip** | 绿色版 | 约 55 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
+| **Yomi-Setup-0.3.7.exe** | 安装版 | 约 55 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
+| **Yomi-0.3.7-win-x64.zip** | 绿色版 | 约 55 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
 | SHA256SUMS.txt | 校验值 | 1 KB | 想确认下载没被篡改/没下载坏的人 |
 
 两个包都是**自包含**的:里面已经带了 .NET 运行时,对方**不需要装任何东西**。
@@ -48,7 +48,7 @@
 
 #### 方式一:安装版(推荐)
 
-1. 双击 `Yomi-Setup-0.3.6.exe`。
+1. 双击 `Yomi-Setup-0.3.7.exe`。
 2. 安装位置默认是 `C:\Users\你的用户名\AppData\Local\Programs\Yomi`,想放 D 盘就点「浏览...
    」改。
    > 默认位置**不需要管理员权限**,也不会弹 UAC。请别装到 `C:\Program Files`(那里需要管理员权限,程序自己也会拒绝写入)。
@@ -106,8 +106,8 @@
 
 | 设置 | 默认 | 说明 |
 |---|---|---|
-| 帧率 | 60 FPS | 30/60/120/144 可选。游戏只有 60 帧时选 60 就够;选高了文件和 GPU 占用都会涨 |
-| 码率 | 20 Mbps | 1080p60 用 20 足够;只在本地看可以降到 10;打斗场面多、想更清楚可以到 40 |
+| 帧率 | 60 FPS | 30/60/72/80/120/144 可选。游戏只有 60 帧时选 60 就够;80 FPS 适合 120/144/165 Hz 屏幕;选高了文件和 GPU 占用都会涨,也不建议超过显示器刷新率 |
+| 码率 | 20 Mbps | 10/20/25/30/40/60/80 可选;界面会按当前分辨率 + 帧率显示「建议 N Mbps」。1080p60 20 Mbps 够用,1440p 或 80/144 FPS 建议 30–60 Mbps,动作场面想更清楚可以直接选 80 Mbps |
 | 编码格式 | 自动 | 自动 = 在你的显卡上能编、本机播放器能解、封装器能装的里面挑最好的(优先 AV1 > HEVC > H.264) |
 | 采集光标 | 开 | 是否把鼠标指针录进画面 |
 | 游戏声音 | 开 | 通过 WASAPI 环回录系统播放的声音 |
@@ -123,14 +123,15 @@
 | 现象 | 原因 | 怎么办 |
 |---|---|---|
 | 录出来是黑屏 | 游戏开了"防截屏"(`WDA_EXCLUDEFROMCAPTURE`),或用了独占全屏 | 切成无边框窗口;或重启游戏后立刻开始录。程序开始前会检测并提示,不会让你录一段黑屏 |
-| 画面卡 / 音画不同步 | 磁盘太慢(机械盘、网络盘)、码率超出编码能力 | 录到本地 SSD;降码率或降帧率。界面状态栏有丢帧数,丢帧多就是这个原因 |
+| 画面卡顿 / 重影 / 音画不同步 | 旧版采集池积压旧帧、初始化占用了时间线、音频 100 ms 缓冲块造成 | 0.3.7 已修复:首帧与音频共用同一时间起点、采集只取最新帧、按显示器刷新率节流、音频缓冲缩短到 20 ms。仍卡的话请录到本地 SSD、码率不要超出显卡能力,并检查丢帧数 |
+| 画面模糊/糊成一团 | 码率低于当前分辨率/帧率所需 | 看界面码率下方的「建议 N Mbps」,1440p 或 80 FPS 以上选 30–60 Mbps,动作多的画面可选 80 Mbps;编码选自动/HEVC 也更省码率 |
 | 游戏变卡了 | 硬件编码器不可用,退回了 CPU 编码 | 看状态栏:显示"软件编码"就是在用 CPU。更新显卡驱动通常能恢复 |
 | 没有声音 | 没勾"游戏声音",或系统没有正在使用的播放设备 | 勾上选项;确认系统默认播放设备在工作。状态栏会显示识别到几路音频 |
 | 录制中拔了耳机 / 切了蓝牙后没声音 | 默认音频设备变了 | 0.3.6 起会自动重新打开当前默认设备并继续录,日志里能看到 "audio capture reopened";自动重连期间可能短暂无声 |
 | 怎么知道有没有新版本 | — | 托盘图标右键 → 「检查更新」。只有你手动点时才会联网查询,平时完全不联网 |
-| 画面外围有黄色边框 | Windows 采集窗口时的系统提示 | 系统行为,不是 bug,任何窗口采集工具都有 |
+| 画面外围有黄色边框 | Windows 采集窗口时的系统提示 | 0.3.7 起在 Windows 11 22H2+ 自动关闭;Windows 10 上仍是系统行为 |
 | 找不到游戏窗口 | 游戏是全屏独占,或窗口列表还没刷新 | 切成无边框窗口,点「刷新」 |
-| 文件太大 | 码率或分辨率偏高 | 把码率从 20 降到 10~15;或者编码格式选 HEVC(同画质约省 30-40%) |
+| 文件太大 | 码率或分辨率偏高 | 按界面「建议 N Mbps」选低一档,或把码率从 20 降到 10~15;或者编码格式选 HEVC(同画质约省 30-40%) |
 | 提示"未知发布者" / 杀软报毒 | 未签名 exe + 屏幕捕获的组合容易被启发式引擎误报 | 见上面"第一次运行的两个提示";介意的话可以自己从源码构建 |
 | 装完找不到图标 | 安装时没勾桌面快捷方式 | 从开始菜单打开,或重新跑一次安装(会覆盖升级,设置不丢) |
 
@@ -150,12 +151,12 @@
 - **任何第三方程序都无法 100% 保证不被误判。** 社区确实出现过误封(EA 也公开说明撤销过约 1000 个误封),风险最高的是注入式覆盖层,Yomi 刻意避开了这个形态。
 - 程序启动时会检测是否被提权;如果是以管理员身份运行,会提示你换回普通权限(提权反而采集不到普通权限的游戏窗口)。
 
-**运行时代码复查清单(0.3.6 重新核对过源码):**
+**运行时代码复查清单(0.3.7 重新核对过源码):**
 
 - 主程序 `Yomi.exe` 里**没有任何进程 API**:没有 `OpenProcess`、`ReadProcessMemory`、`WriteProcessMemory`、
   `CreateRemoteThread`、`SetWindowsHookEx`、`SendInput` / `keybd_event` / `mouse_event`。
   窗口列表只用 `EnumWindows` 读窗口标题和矩形,不查进程名、不打开进程句柄。
-- 主程序的 P/Invoke 只有:user32(窗口枚举、`RegisterHotKey`、`SetThreadExecutionState`、取窗口属性),
+- 主程序的 P/Invoke 只有:user32(窗口枚举、`RegisterHotKey`、`SetThreadExecutionState`、取窗口属性、读取当前显示模式刷新率),
   d3d11 / DXGI / combase(官方 `Windows.Graphics.Capture`),avrt(MMCSS 采集线程优先级),winmm(定时器精度)。
   不加载任何自编译的原生 DLL,不装驱动、不装服务、不写开机启动项。
 - **唯一的网络代码**在 `UpdateChecker`,只有你点托盘菜单「检查更新」时才向 `api.github.com` 发一次普通 GET;
@@ -167,7 +168,7 @@
 
 ### 已知限制
 
-- 窗口采集时 Windows 会在被采集窗口外围画一圈**黄色边框**,这是系统行为,无法关闭。
+- 窗口采集时 Windows 会在被采集窗口外围画一圈**黄色边框**;0.3.7 起在 Windows 11 22H2+ 自动关闭,Windows 10 上仍是系统行为。
 - **独占全屏(fullscreen exclusive)** 无法被采集,请用无边框窗口。
 - 游戏若开启防截屏,任何外部录制工具都只能得到黑屏——程序会提前检测并提示。
 - **HDR 显示目前按 SDR 录制**,画面会按 SDR 色彩保存。
@@ -188,8 +189,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 
 | 产物 | 说明 |
 |---|---|
-| `Yomi-Setup-0.3.6.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
-| `Yomi-0.3.6-win-x64.zip` | 绿色版 |
+| `Yomi-Setup-0.3.7.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
+| `Yomi-0.3.7-win-x64.zip` | 绿色版 |
 | `SHA256SUMS.txt` | 两个包的 SHA256 |
 
 只编译不打包:
@@ -207,7 +208,7 @@ Yomi.exe --selftest
 静默安装(脚本化用):
 
 ```
-Yomi-Setup-0.3.6.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.7.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 静默卸载默认保留用户数据;要一并清除可加参数(脚本化用,仅删除 Yomi 自己的文件):
@@ -257,7 +258,11 @@ Media Foundation SinkWriter → MP4 (H.264 + AAC 128 kbps, fragmented)
 ```
 
 三个目标的取舍是明确定下来的:游戏不掉帧 > 播放不卡 > 体积小。所以采集线程只在有新帧时被唤醒,
-编码器跟不上时**丢录制帧而不是拖慢游戏**;磁盘变慢时用 3 秒的封包队列吸收抖动,绝不阻塞采集线程。
+每次把帧池排空、只处理最新一帧,不会让旧帧排队造成延迟和重影;WGC 的产出间隔按显示器刷新率计算并
+节流到略高于录制帧率(0.3.7 起支持 `MinUpdateInterval` 的 Windows 11 24H2+ 生效,更老的系统由采集
+线程丢弃多余帧)。音频设备先在计时开始前预热并清空缓冲,然后视频时钟与音频时间线一起从 0 开始,
+音频采集块从 NAudio 默认 100 ms 缩短到 20 ms。编码器跟不上时**丢录制帧而不是拖慢游戏**;磁盘变慢时
+用 3 秒的封包队列吸收抖动,绝不阻塞采集线程。
 
 **为什么主程序用 C# 而不是用 C++ 重写?** 最吃性能的部分本来就已经是原生代码:采集是 Windows
 自带的 WGC,颜色转换是 GPU 上的 D3D11 着色器,编码是 NVENC 原生接口和 Media Foundation 硬件 MFT,
@@ -307,8 +312,10 @@ Three things separate it from "everything and the kitchen sink" recorders:
 - **No game stutter.** Frames come from the official `Windows.Graphics.Capture` API: the compositor
   hands the pixels over, so the game's render pipeline is never touched. Encoding runs on the GPU,
   the CPU is barely involved.
-- **No audio drift.** Every frame timestamp is snapped to a fixed frame grid, audio is timed by
-  sample count and compensated for capture latency. No creeping lip-sync offset.
+- **No audio drift.** Audio devices are primed before timing starts, then the video clock and the
+  audio timeline start from zero together. Every frame timestamp is snapped to a fixed frame grid,
+  audio is timed by sample count and compensated for capture latency. No opening offset, no creeping
+  lip-sync drift.
 - **It never touches the game process.** No DLL injection, no API hooks, no drivers, no reading game
   memory, no input simulation. That is a hard constraint, not "we didn't notice".
 
@@ -321,8 +328,8 @@ From the [Releases](../../releases) page. Both packages contain the same program
 
 | File | What it is | Size | Who it is for |
 |---|---|---|---|
-| **Yomi-Setup-0.3.6.exe** | Installer | ~55 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
-| **Yomi-0.3.6-win-x64.zip** | Portable | ~55 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
+| **Yomi-Setup-0.3.7.exe** | Installer | ~55 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
+| **Yomi-0.3.7-win-x64.zip** | Portable | ~55 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
 | SHA256SUMS.txt | Checksums | 1 KB | Verify a download |
 
 Both are **self-contained**: the .NET runtime is inside, nothing needs to be installed first.
@@ -331,7 +338,7 @@ Both are **self-contained**: the .NET runtime is inside, nothing needs to be ins
 
 #### Option A: installer (recommended)
 
-1. Run `Yomi-Setup-0.3.6.exe`.
+1. Run `Yomi-Setup-0.3.7.exe`.
 2. The default location is `%LOCALAPPDATA%\Programs\Yomi`; click **浏览… (Browse)** to pick another
    drive. Keep it somewhere you can write to — `C:\Program Files` needs administrator rights and the
    installer will refuse it. Any writable folder works (drive roots are refused); a manifest records
@@ -391,8 +398,8 @@ looks for, and this project does not use it.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| FPS | 60 | 30/60/120/144. Match your game's frame rate; higher values mean bigger files |
-| Bitrate | 20 Mbps | 20 is plenty for 1080p60. 10 for local viewing, 40 for busy scenes |
+| FPS | 60 | 30/60/72/80/120/144. Match your game's frame rate; 80 suits 120/144/165 Hz displays; higher values mean bigger files and should not exceed the display refresh rate |
+| Bitrate | 20 Mbps | 10/20/25/30/40/60/80; the UI shows a "建议 N Mbps" (recommended) hint for the current resolution + FPS. 20 is plenty for 1080p60, 1440p or 80/144 FPS wants 30–60, busy scenes can use 80 |
 | Codec | Auto | Picks the best codec your GPU can encode, your player can decode and the muxer accepts (AV1 > HEVC > H.264) |
 | Capture cursor | On | Include the mouse pointer |
 | Game audio | On | WASAPI loopback of the playback device |
@@ -408,14 +415,15 @@ Every change is written to disk immediately; closing the window never loses sett
 | Symptom | Cause | Fix |
 |---|---|---|
 | Black video | The game marks its window `WDA_EXCLUDEFROMCAPTURE`, or is running exclusive fullscreen | Use borderless windowed; or restart the game and start recording immediately. Yomi detects this before recording and tells you |
-| Stutter / out-of-sync audio | Slow disk (HDD, network share) or bitrate beyond what the encoder can do | Record to an SSD; lower bitrate or FPS. The status line shows a dropped-frame count |
+| Stutter / ghosting / out-of-sync audio | Older versions let the capture pool pile up stale frames, spent startup time on the timeline, and received audio in 100 ms blocks | Fixed in 0.3.7: first frame and audio share one clock origin, capture keeps only the newest frame, WGC is throttled from the display refresh rate, and audio blocks are 20 ms. If it still stutters, record to a local SSD, keep bitrate within the encoder's capability and check the dropped-frame count |
+| Blurry / smeared picture | Bitrate too low for the chosen resolution/FPS | Use the "建议 N Mbps" hint under the bitrate box; pick 30–60 Mbps for 1440p or 80+ FPS, 80 Mbps for busy scenes, or Auto/HEVC for better quality per bit |
 | The game got slower | No hardware encoder, so encoding fell back to the CPU | Check the status line: "软件编码" means CPU encoding. Updating the GPU driver usually fixes it |
 | No audio | "Game audio" unchecked, or no active playback device | Enable it; check the default playback device. The status line shows how many audio endpoints were found |
 | Unplugged headphones / switched to Bluetooth and lost sound | The default audio device changed | Since 0.3.6 the capture reopens on the current default device automatically (log: "audio capture reopened"); there can be a brief silent gap while it reconnects |
 | How to check for updates | — | Tray icon → "检查更新" (Check for updates). Only runs when you click it; the app never goes online by itself |
-| Yellow border around the capture | A Windows capture indicator | System behaviour, every window-capture tool shows it |
+| Yellow border around the capture | A Windows capture indicator | Turned off automatically on Windows 11 22H2+ since 0.3.7; still system behaviour on Windows 10 |
 | Game window not listed | Exclusive fullscreen, or the list is stale | Switch to borderless, press 刷新 |
-| Huge files | Bitrate/resolution too high | Drop from 20 to 10–15 Mbps, or pick HEVC (30–40 % smaller at the same quality) |
+| Huge files | Bitrate/resolution too high | Pick one tier below the "建议 N Mbps" hint, drop from 20 to 10–15 Mbps, or pick HEVC (30–40 % smaller at the same quality) |
 | `--selftest` reports a HEVC warning | This Windows build's MP4 muxer has no HEVC support | Harmless: the Auto codec never selects HEVC when it cannot be muxed there |
 
 ### Safety and anti-cheat
@@ -438,7 +446,7 @@ avoids.
 
 ### Known limitations
 
-- Windows draws a **yellow capture border** around the captured window. Not controllable.
+- Windows draws a **yellow capture border** around the captured window. Since 0.3.7 Yomi turns it off on Windows 11 22H2+; on Windows 10 it is not controllable.
 - **Exclusive fullscreen** cannot be captured; use borderless windowed.
 - If the game enables capture protection, every external recorder gets a black frame. Yomi detects
   this up front and says so.
@@ -477,7 +485,7 @@ the installer, portable zip and checksums (`.github/workflows/build.yml`, releas
 Unattended install:
 
 ```
-Yomi-Setup-0.3.6.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.7.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 ### Where files live

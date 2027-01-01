@@ -23,9 +23,9 @@
     <Company>Yomi</Company>
     <Description>Yomi 录屏安装程序:选择安装位置、桌面快捷方式、安装完成后启动。</Description>
     <Copyright>© 2026 Yomi</Copyright>
-    <Version>0.3.6</Version>
-    <FileVersion>0.3.6.0</FileVersion>
-    <InformationalVersion>0.3.6</InformationalVersion>
+    <Version>0.3.7</Version>
+    <FileVersion>0.3.7.0</FileVersion>
+    <InformationalVersion>0.3.7</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>

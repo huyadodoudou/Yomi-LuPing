@@ -61,6 +61,27 @@ public static class Win32
         public string DeviceName;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DevModeW
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        public ushort SpecVersion, DriverVersion, Size, DriverExtra;
+        public uint Fields;
+        public int PositionX, PositionY;
+        public uint DisplayOrientation, DisplayFixedOutput;
+        public short Color, Duplex, YResolution, TTOption, Collate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string FormName;
+        public ushort LogPixels;
+        public uint BitsPerPel, PelsWidth, PelsHeight, DisplayFlags, DisplayFrequency;
+        public uint IcmMethod, IcmIntent, MediaType, DitherType, Reserved1, Reserved2, PanningWidth, PanningHeight;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplaySettingsW(string? deviceName, int modeNum, ref DevModeW devMode);
+
     private const uint MonitorInfoPrimary = 1;
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
@@ -173,6 +194,38 @@ public static class Win32
         result.AddRange(EnumerateMonitors());
         result.AddRange(EnumerateWindows());
         return result;
+    }
+
+    /// <summary>
+    /// Current refresh rate (Hz) of the display showing the target, or 0 when
+    /// it cannot be read. Only reads the desktop display mode (no process
+    /// handle on the game is ever opened).
+    /// </summary>
+    public static int GetDisplayRefreshRate(CaptureTarget target)
+    {
+        try
+        {
+            const uint MonitorDefaultToNearest = 2;
+            var hmon = target.Kind == CaptureTargetKind.Monitor
+                ? target.Handle
+                : MonitorFromWindow(target.Handle, MonitorDefaultToNearest);
+            if (hmon == IntPtr.Zero) return 0;
+            var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>(), DeviceName = "" };
+            if (!GetMonitorInfoW(hmon, ref info) || string.IsNullOrEmpty(info.DeviceName)) return 0;
+            var dm = new DevModeW
+            {
+                Size = (ushort)Marshal.SizeOf<DevModeW>(),
+                DeviceName = "",
+                FormName = "",
+            };
+            const int EnumCurrentSettings = -1;
+            if (!EnumDisplaySettingsW(info.DeviceName, EnumCurrentSettings, ref dm)) return 0;
+            return (int)dm.DisplayFrequency;
+        }
+        catch
+        {
+            return 0;
+        }
     }
 
     public static List<CaptureTarget> EnumerateMonitors()

@@ -32,6 +32,8 @@ public sealed class AudioMixer : IDisposable
     private readonly bool _wantMic;
     private int _gameReopening;
     private int _micReopening;
+    private bool _gameStarted;
+    private bool _micStarted;
     private volatile bool _disposed;
 
     private readonly object _gate = new();
@@ -86,6 +88,7 @@ public sealed class AudioMixer : IDisposable
         try
         {
             var capture = new WasapiLoopbackCapture();
+            TuneCaptureBuffer(capture);
             var buffer = new BufferedWaveProvider(capture.WaveFormat)
             {
                 DiscardOnBufferOverflow = true,
@@ -125,6 +128,7 @@ public sealed class AudioMixer : IDisposable
         try
         {
             var capture = new WasapiCapture();
+            TuneCaptureBuffer(capture);
             var buffer = new BufferedWaveProvider(capture.WaveFormat)
             {
                 DiscardOnBufferOverflow = true,
@@ -157,6 +161,25 @@ public sealed class AudioMixer : IDisposable
             Logger.Error("Microphone capture unavailable", ex);
             return false;
         }
+    }
+
+    /// <summary>
+    /// NAudio's WasapiCapture defaults to a 100 ms polling buffer, so callbacks
+    /// arrive as 100 ms blocks. That adds up to 100 ms of latency and a
+    /// 0..100 ms sawtooth for the timestamp compensation to fight. 20 ms is
+    /// still comfortably above the shared-mode device period (10 ms) but cuts
+    /// both latency and chunking jitter by five times.
+    /// </summary>
+    private static void TuneCaptureBuffer(WasapiCapture capture)
+    {
+        try
+        {
+            var field = typeof(WasapiCapture).GetField("audioBufferMillisecondsLength",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            if (field is not null && field.FieldType == typeof(int))
+                field.SetValue(capture, 20);
+        }
+        catch (Exception ex) { Logger.Warn("Could not shorten audio capture buffer: " + ex.Message); }
     }
 
     /// <summary>
@@ -199,7 +222,7 @@ public sealed class AudioMixer : IDisposable
                     opened = TryOpenGame();
                     if (opened)
                     {
-                        try { _gameCapture!.StartRecording(); }
+                        try { _gameCapture!.StartRecording(); _gameStarted = true; }
                         catch (Exception ex)
                         {
                             Logger.Warn("Game audio reopen start failed: " + ex.Message);
@@ -213,7 +236,7 @@ public sealed class AudioMixer : IDisposable
                     opened = TryOpenMic();
                     if (opened)
                     {
-                        try { _micCapture!.StartRecording(); }
+                        try { _micCapture!.StartRecording(); _micStarted = true; }
                         catch (Exception ex)
                         {
                             Logger.Warn("Microphone reopen start failed: " + ex.Message);
@@ -249,6 +272,7 @@ public sealed class AudioMixer : IDisposable
         _gameCapture = null;
         _gameBuffer = null;
         _gameChain = null;
+        _gameStarted = false;
         try { capture?.StopRecording(); } catch { }
         try { capture?.Dispose(); } catch { }
     }
@@ -259,6 +283,7 @@ public sealed class AudioMixer : IDisposable
         _micCapture = null;
         _micBuffer = null;
         _micChain = null;
+        _micStarted = false;
         try { capture?.StopRecording(); } catch { }
         try { capture?.Dispose(); } catch { }
     }
@@ -338,10 +363,40 @@ public sealed class AudioMixer : IDisposable
     }
 
     /// <summary>
-    /// Starts capturing. <paramref name="timeline"/> is the recorder's clock:
-    /// because the device backlog is discarded after a short warm-up, the audio
-    /// clock starts later than the video clock - timestamps are offset by that
-    /// amount so sound and picture share one origin.
+    /// Starts the audio devices and lets them spin up (2 s max), then throws
+    /// away everything they buffered. Called before the recorder starts its
+    /// shared clock, so the first sample written after Start() was captured
+    /// after that clock began - the same instant as the first video frame.
+    /// </summary>
+    public void Prime()
+    {
+        if (_disposed) return;
+        if (_wantGame && _gameCapture is null) TryOpenGame();
+        if (_wantMic && _micCapture is null) TryOpenMic();
+        if (_wantGame && !_gameStarted && _gameCapture is not null)
+        {
+            try { _gameCapture.StartRecording(); _gameStarted = true; }
+            catch (Exception ex) { Logger.Warn("Game audio prime failed: " + ex.Message); }
+        }
+        if (_wantMic && !_micStarted && _micCapture is not null)
+        {
+            try { _micCapture.StartRecording(); _micStarted = true; }
+            catch (Exception ex) { Logger.Warn("Microphone prime failed: " + ex.Message); }
+        }
+        if (!_gameStarted && !_micStarted) return;
+        Thread.Sleep(200);
+        lock (_gate)
+        {
+            _gameBuffer?.ClearBuffer();
+            _micBuffer?.ClearBuffer();
+            _gameQueue.Clear();
+            _micQueue.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Starts the mixer thread and timestamps. The caller has already
+    /// restarted the video clock, so both timelines share origin 0.
     /// </summary>
     public void Start(System.Diagnostics.Stopwatch? timeline = null)
     {
@@ -350,31 +405,35 @@ public sealed class AudioMixer : IDisposable
             ? 0
             : timeline.ElapsedTicks * 10_000_000L / System.Diagnostics.Stopwatch.Frequency;
 
-        // Device buffers hold audio captured before we started timestamping, and
-        // the loopback device needs a moment to spin up. Both are handled on the
-        // mixer thread (not here): blocking the capture thread for 200 ms would
-        // delay the first encoded frame, i.e. the start of the recording.
         _writtenFrames = 0;
         _lastAudioTime = long.MinValue;
         _depthSmoothFrames = -1;
         _running = true;
 
-        // Devices can disappear between construction and start; recover the same
-        // way as a device pulled out mid-recording.
+        // Devices can disappear between construction/prime and start; recover
+        // the same way as a device pulled out mid-recording.
         if (_wantGame && _gameCapture is null) TryOpenGame();
         if (_wantMic && _micCapture is null) TryOpenMic();
-        try { _gameCapture?.StartRecording(); }
-        catch (Exception ex)
+        if (_wantGame && !_gameStarted && _gameCapture is not null)
         {
-            Logger.Warn("Game audio start failed: " + ex.Message);
-            ScheduleReopen(isGame: true);
+            try { _gameCapture.StartRecording(); _gameStarted = true; }
+            catch (Exception ex)
+            {
+                Logger.Warn("Game audio start failed: " + ex.Message);
+                ScheduleReopen(isGame: true);
+            }
         }
-        try { _micCapture?.StartRecording(); }
-        catch (Exception ex)
+        if (_wantMic && !_micStarted && _micCapture is not null)
         {
-            Logger.Warn("Microphone start failed: " + ex.Message);
-            ScheduleReopen(isGame: false);
+            try { _micCapture.StartRecording(); _micStarted = true; }
+            catch (Exception ex)
+            {
+                Logger.Warn("Microphone start failed: " + ex.Message);
+                ScheduleReopen(isGame: false);
+            }
         }
+        if (_wantGame && !_gameStarted && _gameCapture is not null) ScheduleReopen(isGame: true);
+        if (_wantMic && !_micStarted && _micCapture is not null) ScheduleReopen(isGame: false);
 
         _thread = new Thread(MixerLoop) { IsBackground = true, Name = "Yomi audio mixer", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
@@ -383,29 +442,9 @@ public sealed class AudioMixer : IDisposable
 
     private void MixerLoop()
     {
-        // Warm-up: the device needs a moment to spin up, and its buffers hold
-        // audio captured before we started timestamping. The discard happens
-        // immediately before the first flush (not 200 ms earlier): otherwise
-        // whatever arrived in that window is real audio that gets stamped into
-        // the opening silence, which is exactly the "sound starts a bit late"
-        // offset. Clearing right here means the first written chunk is genuinely
-        // the first sample after warm-up, and the opening 200 ms is silence.
-        var warmedUp = false;
-
         while (_running)
         {
-            Thread.Sleep(warmedUp ? 10 : 200);
-            lock (_gate)
-            {
-                if (!warmedUp)
-                {
-                    _gameBuffer?.ClearBuffer();
-                    _micBuffer?.ClearBuffer();
-                    _gameQueue.Clear();
-                    _micQueue.Clear();
-                    warmedUp = true;
-                }
-            }
+            Thread.Sleep(10);
             try { Flush(); } catch (Exception ex) { Logger.Error("Audio flush failed", ex); }
         }
         // Write out whatever was captured but not yet timestamped, so the
@@ -440,12 +479,14 @@ public sealed class AudioMixer : IDisposable
 
                 // Clock-drift control: the audio device clock and the system
                 // clock run at slightly different rates. Keep each source queue
-                // near a 100 ms target by dropping (or, when very deep, more)
+                // near a 40 ms target by dropping (or, when very deep, more)
                 // excess samples - at most 2 % speed change, which is inaudible
                 // but stops the offset from growing over a long recording.
                 DropExcess(_gameQueue);
                 DropExcess(_micQueue);
-                depthFrames = _gameQueue.Count / Channels;
+                // Use the deeper source so a mic-only recording also subtracts
+                // its capture-buffer latency instead of stamping late.
+                depthFrames = Math.Max(_gameQueue.Count, _micQueue.Count) / Channels;
 
                 for (var i = 0; i < chunk; i++)
                 {
@@ -491,13 +532,16 @@ public sealed class AudioMixer : IDisposable
                 ? depthFrames
                 : (long)(_depthSmoothFrames * 0.9 + depthFrames * 0.1);
             var time = _timestampOrigin + (chunkStart - _depthSmoothFrames) * 10_000_000L / SampleRate;
+            var duration = chunk * 10_000_000L / SampleRate;
             // A negative sample time is rejected by the MP4 muxer, which would
             // drop the opening chunks and make the sound start late. Clamp the
-            // very first ones to zero instead and keep the rest monotonic.
+            // very first ones to zero. Chunks must also not overlap: stamping
+            // two chunks at nearly the same time compresses their playback and
+            // is audible. Keep them contiguous instead.
             if (time < 0) time = 0;
-            if (time <= _lastAudioTime) time = _lastAudioTime + 1;
+            if (_lastAudioTime != long.MinValue && time < _lastAudioTime + duration)
+                time = _lastAudioTime + duration;
             _lastAudioTime = time;
-            var duration = chunk * 10_000_000L / SampleRate;
             // Both tracks are stamped with the same time/duration, so a player that
             // decodes them in parallel sees one shared audio timeline.
             if (_separate)
@@ -524,13 +568,14 @@ public sealed class AudioMixer : IDisposable
     }
 
     /// <summary>
-    /// Keeps a stereo float queue near the 100 ms target by dropping excess
-    /// samples. This absorbs the difference between the audio device clock and
-    /// the system clock, which otherwise shifts A/V sync over long recordings.
+    /// Keeps a stereo float queue near a 40 ms target (capture buffer is 20 ms)
+    /// by dropping excess samples. This absorbs the difference between the
+    /// audio device clock and the system clock, which otherwise shifts A/V sync
+    /// over long recordings, while keeping latency low.
     /// </summary>
     private static void DropExcess(FloatRing queue)
     {
-        const int targetFrames = SampleRate / 10; // 100 ms
+        const int targetFrames = SampleRate * 40 / 1000; // 40 ms
         var depthFrames = queue.Count / Channels;
         var error = depthFrames - targetFrames;
         if (error <= ChunkFrames / 4) return;
@@ -619,6 +664,8 @@ public sealed class AudioMixer : IDisposable
         _running = false;
         try { _gameCapture?.StopRecording(); } catch { }
         try { _micCapture?.StopRecording(); } catch { }
+        _gameStarted = false;
+        _micStarted = false;
         _thread?.Join(1000);
         _thread = null;
         Logger.Info($"Audio mixer stopped (written={_writtenFrames * 1000 / SampleRate}ms, " +

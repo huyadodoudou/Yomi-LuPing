@@ -25,18 +25,19 @@ public sealed class WgcCapture : IDisposable
     private GraphicsCaptureSession? _session;
     private Thread? _thread;
     private volatile bool _running;
-    private long _lastPoll;
     private int _width;
     private int _height;
     /// <summary>Signalled by the frame pool, so the capture thread never busy-waits.</summary>
     private readonly AutoResetEvent _frameSignal = new(false);
 
     /// <summary>
-    /// Minimum time between frame polls. Polling at the game's full refresh rate
-    /// (165 Hz) forces the compositor to copy that many frames per second for
-    /// nothing; throttling to the recording rate cuts that work proportionally.
+    /// Minimum time between frames the compositor hands to us (0 = every
+    /// compositor frame). Set to the recording frame interval so a 144/165 Hz
+    /// game does not make DWM copy that many frames per second (and compete
+    /// with the game) for a 60/80 fps recording. Windows 11 24H2+ honours it
+    /// natively; older builds fall back to draining the pool in CaptureLoop.
     /// </summary>
-    public int MinPollIntervalMs { get; set; } = 2;
+    public TimeSpan UpdateInterval { get; set; }
 
     /// <summary>Fired on the capture thread with the captured texture (valid only during the call).</summary>
     public event Action<ID3D11Texture2D, int, int, TimeSpan>? FrameArrived;
@@ -72,17 +73,16 @@ public sealed class WgcCapture : IDisposable
             3,
             _item.Size);
         // Wake the capture thread when the compositor has a frame instead of
-        // polling on a timer: while the game saturates the CPU this costs
-        // ~one wake-up per captured frame instead of hundreds per second.
-        // The signal is filtered by the poll interval, so a 165 Hz source does
-        // not wake the thread 165 times a second for a 60 fps recording.
-        _framePool.FrameArrived += (_, _) =>
-        {
-            if (Environment.TickCount64 - _lastPoll >= MinPollIntervalMs) _frameSignal.Set();
-        };
+        // polling on a timer. The capture loop drains the pool and keeps only
+        // the newest frame, so a slow callback can never build a stale backlog.
+        _framePool.FrameArrived += (_, _) => _frameSignal.Set();
 
         _session = _framePool.CreateCaptureSession(_item);
         _session.IsCursorCaptureEnabled = _captureCursor;
+        // The yellow capture border is a system overlay; turning it off removes
+        // an extra compositor surface (Windows 11 22H2+; ignored elsewhere).
+        try { _session.IsBorderRequired = false; } catch { }
+        ApplyUpdateInterval();
         _session.StartCapture();
 
         _running = true;
@@ -94,6 +94,48 @@ public sealed class WgcCapture : IDisposable
         };
         _thread.Start();
         Logger.Info($"WGC capture started ({_width}x{_height}) target={_target.Kind} 0x{_target.Handle:X}");
+    }
+
+    private void ApplyUpdateInterval()
+    {
+        if (UpdateInterval <= TimeSpan.Zero) return;
+        try
+        {
+            // Session.MinUpdateInterval (Windows 11 24H2+) throttles how often
+            // the compositor hands frames to the pool, so a 144/165 Hz game no
+            // longer makes DWM copy every frame for a 60/80 fps recording.
+            if (_session is not null)
+            {
+                _session.MinUpdateInterval = UpdateInterval;
+                Logger.Info($"WGC MinUpdateInterval = {UpdateInterval.TotalMilliseconds:F1} ms");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Expected on Windows 10/older Windows 11: the session keeps
+            // producing every compositor frame and our capture loop drops
+            // stale ones instead.
+            Logger.Info("WGC MinUpdateInterval unavailable on this Windows build: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Discards frames the pool queued while we were busy (e.g. during pipeline
+    /// initialization). Called from the capture thread so the next processed
+    /// frame is fresh rather than several frames stale.
+    /// </summary>
+    public void DiscardPending()
+    {
+        try
+        {
+            while (true)
+            {
+                var frame = _framePool?.TryGetNextFrame();
+                if (frame is null) break;
+                frame.Dispose();
+            }
+        }
+        catch { }
     }
 
     private void CaptureLoop()
@@ -115,23 +157,30 @@ public sealed class WgcCapture : IDisposable
             {
                 try
                 {
-                    var now = Environment.TickCount64;
-                    if (MinPollIntervalMs > 1 && now - _lastPoll < MinPollIntervalMs)
+                    // Drain everything queued, keep only the newest frame: this
+                    // is what keeps capture latency at one frame instead of
+                    // letting old frames pile up when a callback runs slow.
+                    Direct3D11CaptureFrame? latest = null;
+                    try
                     {
-                        // Wait for the next compositor frame, but never longer
-                        // than the poll interval itself (static scenes still
-                        // produce frames, and this bounds the wake-up cost).
-                        _frameSignal.WaitOne(MinPollIntervalMs);
-                        continue;
+                        while (true)
+                        {
+                            var next = _framePool?.TryGetNextFrame();
+                            if (next is null) break;
+                            latest?.Dispose();
+                            latest = next;
+                        }
+                        if (latest is null)
+                        {
+                            _frameSignal.WaitOne(10);
+                            continue;
+                        }
+                        ProcessFrame(latest);
                     }
-                    _lastPoll = now;
-                    using var frame = _framePool?.TryGetNextFrame();
-                    if (frame is null)
+                    finally
                     {
-                        _frameSignal.WaitOne(2);
-                        continue;
+                        latest?.Dispose();
                     }
-                    ProcessFrame(frame);
                 }
                 catch (Exception ex)
                 {
@@ -160,6 +209,7 @@ public sealed class WgcCapture : IDisposable
             _width = size.Width;
             _height = size.Height;
             _framePool?.Recreate(_winrtDevice, DirectXPixelFormat.B8G8R8A8UIntNormalized, 3, size);
+            ApplyUpdateInterval();
             Logger.Info($"WGC surface resized to {_width}x{_height}");
         }
         if (_width <= 0 || _height <= 0) return;
