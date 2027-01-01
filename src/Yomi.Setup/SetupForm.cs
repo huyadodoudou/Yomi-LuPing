@@ -206,7 +206,7 @@ namespace Yomi.Setup
             var installed = InstallInfo.InstalledDirectory;
             if (installed != null)
             {
-                _dirBox.Text = installed;
+                if (string.IsNullOrEmpty(directory)) _dirBox.Text = installed;
                 _status.Text = "检测到已安装的版本,继续会覆盖安装(设置与录像不会丢失)。";
             }
 
@@ -334,6 +334,18 @@ namespace Yomi.Setup
                         "请新建一个子文件夹,例如 " + Path.Combine(root, "Yomi") + "。",
                         InstallInfo.AppName);
                     return false;
+                }
+                if (Directory.Exists(full))
+                {
+                    var existing = Directory.GetFileSystemEntries(full);
+                    if (existing.Length > 0 && !Installer.IsExistingInstall(full))
+                    {
+                        MessageBox.Show(this,
+                            "这个文件夹里已经有其他文件:\n\n" + full + "\n\n" +
+                            "请换一个空文件夹,或者新建一个子文件夹(例如 " + Path.Combine(full, "Yomi") + ")。",
+                            InstallInfo.AppName, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return false;
+                    }
                 }
                 Directory.CreateDirectory(full);
                 var probe = Path.Combine(full, ".yomi-write-test");

@@ -21,6 +21,10 @@ namespace Yomi.Setup
         public const string HelpFileName = "使用说明.txt";
         public const string LicenseFileName = "LICENSE";
 
+        /// <summary>Relative paths written by the installer; the uninstaller removes exactly these files.</summary>
+        public const string ManifestName = ".yomi-manifest.txt";
+        public const string ProjectUrl = "https://github.com/huyadodoudou/Yomi-LuPing";
+
         public const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Yomi";
         public const string AppKey = @"Software\Yomi";
 
@@ -125,6 +129,7 @@ namespace Yomi.Setup
                 key.SetValue("EstimatedSize", (int)Math.Min(int.MaxValue, sizeBytes / 1024), RegistryValueKind.DWord);
                 key.SetValue("NoModify", 1, RegistryValueKind.DWord);
                 key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                key.SetValue("URLInfoAbout", ProjectUrl);
             }
             using (var key = Registry.CurrentUser.CreateSubKey(AppKey))
             {

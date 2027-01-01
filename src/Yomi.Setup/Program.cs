@@ -39,7 +39,7 @@ namespace Yomi.Setup
                 // Unattended install (used by tests and by anyone scripting it).
                 try
                 {
-                    Installer.Install(directory ?? InstallInfo.DefaultDirectory, desktop, false, null);
+                    Installer.Install(directory ?? InstallInfo.DefaultDirectory, desktop, run, null);
                     return 0;
                 }
                 catch (Exception ex)

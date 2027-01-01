@@ -4,6 +4,40 @@
 
 ---
 
+## 0.3.4 — 2026-12-27
+
+### 中文
+
+**安装器 / 卸载器加固(重点)**
+- 安装时写入安装清单 `.yomi-manifest.txt`;卸载时先结束正在运行的 Yomi,再按清单逐项删除安装的文件,
+  最后清理空目录和安装文件夹本身。只删 Yomi 自己装的文件,用户手动放进目录里的东西不会误删。
+- 拒绝把软件装进已有其他文件的文件夹(只允许空文件夹或已有 Yomi 安装,用于覆盖升级),避免卸载时
+  误删别的文件;静默安装同样会校验并给出明确错误。
+- 卸载前校验目标目录确实是 Yomi 安装目录,`uninst.exe --purge` 不能拿来删任意文件夹。
+- 兼容旧版安装目录(没有清单时仍可正确卸载);升级安装时会自动清掉上一版有、这一版已不再需要的旧文件。
+- 卸载完成后清理 %TEMP% 里的临时卸载程序副本,不再留下文件等到重启。
+- 交互式卸载完成后会给出明确提示;「应用和功能」条目增加项目网址。
+- 修复静默安装 `/RUN` 参数被忽略的问题;修复结束进程时按目录前缀匹配不够严谨的问题。
+
+### English
+
+**Installer / uninstaller hardening (main focus)**
+- The installer writes a manifest (`.yomi-manifest.txt`). Uninstall stops a running Yomi, deletes the
+  listed files one by one, then prunes empty folders and removes the install directory. Files the
+  user put into that folder themselves are never touched.
+- Installing into a folder that already contains unrelated files is rejected (only an empty folder or
+  an existing Yomi install is accepted); silent installs report the same error.
+- Uninstall verifies the target really is a Yomi install directory, so `uninst.exe --purge` cannot be
+  pointed at an arbitrary folder.
+- Older installs without a manifest still uninstall correctly; upgrades remove stale files that the
+  previous version installed and the new one no longer ships.
+- The temporary uninstaller copy in %TEMP% now deletes itself right away instead of waiting for a
+  reboot; interactive uninstall shows a clear completion message; the Apps & Features entry gains the
+  project URL.
+- Fixed silent `/RUN` being ignored and tightened process path matching (directory prefix check).
+
+---
+
 ## 0.3.3 — 2026-12-27
 
 ### 中文

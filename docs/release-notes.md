@@ -6,34 +6,32 @@ Apex 轻量录屏:低延迟、低占用、完全不接触游戏进程。
 
 | 文件 / File | 说明 / What |
 |---|---|
-| **Yomi-Setup-0.3.3.exe** | 安装版:可选安装目录、桌面快捷方式、安装后启动;自带卸载项。全程当前用户范围,不需要管理员权限。<br>Installer: choose the folder, optional desktop shortcut, optional launch after install, proper uninstall entry. Per-user, no admin rights. |
-| **Yomi-0.3.3-win-x64.zip** | 绿色版:解压后双击「启动 Yomi.cmd」,不写注册表。<br>Portable: unzip, run `启动 Yomi.cmd`, nothing written to the registry. |
+| **Yomi-Setup-0.3.4.exe** | 安装版:可选安装目录、桌面快捷方式、安装后启动;自带卸载项。全程当前用户范围,不需要管理员权限。<br>Installer: choose the folder, optional desktop shortcut, optional launch after install, proper uninstall entry. Per-user, no admin rights. |
+| **Yomi-0.3.4-win-x64.zip** | 绿色版:解压后双击「启动 Yomi.cmd」,不写注册表。<br>Portable: unzip, run `启动 Yomi.cmd`, nothing written to the registry. |
 | **SHA256SUMS.txt** | 两个包的 SHA256 校验值。<br>Checksums for both packages. |
 
 Source code: 下面的 Source code (zip / tar.gz) 由 GitHub 自动生成。
 
-## 这一版 / What's in 0.3.3
+## 这一版 / What's in 0.3.4
 
-**新增**
-- 回放缓冲时长可选:15 / 30 / 60 / 120 秒(之前固定 30 秒)。
-- 录制结束托盘提示显示摘要:时长 · 文件大小 · 平均码率 · 丢帧数。
-- 音频设备热插拔自恢复:录制中拔掉耳机、切换默认播放/麦克风设备,自动重新打开新设备,
-  声音不会永久丢失(切到蓝牙等短暂没有设备时会持续重试)。
-- 托盘菜单新增「检查更新」:**只有你手动点击时**才访问 GitHub Releases 查询最新版本,平时完全不联网。
-- 推送 `v*` 标签后由 GitHub Actions 自动构建、计算校验和并发布 Release。
+安装器与卸载器的一次彻底加固:
 
-**修复**
-- 录制中「音频分轨」复选框仍可点击(之前造成误解,现在录制/回放期间正确锁定)。
-- NVENC 编码器实际格式的记录修正(影响回放缓冲的关键帧识别)。
+- 安装时写入文件清单;卸载时结束正在运行的 Yomi,按清单逐项删除安装的文件,再清理空目录和安装文件夹。
+  往安装目录里自己放的东西不会被误删。
+- 不再允许装进已有其他文件的文件夹(只接受空文件夹或已有 Yomi 安装,用于覆盖升级),避免误删。
+- 卸载前校验目标确实是 Yomi 安装目录,`uninst.exe --purge` 无法被用来删任意路径。
+- 升级安装会顺手清掉旧版残余文件;没有清单的旧版安装也能正常卸载。
+- 卸载后临时卸载程序立即自删,不再残留到重启;交互式卸载完成后有明确提示。
+- 修复静默安装 `/RUN=` 被忽略、进程路径前缀判断不严谨的问题。
 
 **English**
-- **Added**: selectable replay buffer duration (15/30/60/120 s); recording summary in the tray
-  notification (duration · size · average bitrate · dropped frames); automatic recovery when audio
-  devices are unplugged or the default device changes mid-recording; manual "Check for updates" in the
-  tray menu (the only network request, never runs on its own); GitHub Actions builds and publishes
-  releases on `v*` tags.
-- **Fixed**: the split-audio checkbox could still be toggled while recording; NVENC actual codec
-  tracking (replay keyframe detection).
+- The installer writes a manifest; uninstall stops a running Yomi, removes the listed files, prunes
+  empty folders and removes the install folder. User files in that folder are never touched.
+- Installing into a folder with unrelated files is rejected (empty folder or existing Yomi install
+  only); the uninstaller verifies the target really is a Yomi install directory.
+- Upgrades clean up stale files from the previous version; older installs without a manifest still
+  uninstall correctly. The temporary uninstaller copy deletes itself immediately.
+- Fixed silent `/RUN=` being ignored and tightened process-path matching.
 
 ## 要求 / Requirements
 
