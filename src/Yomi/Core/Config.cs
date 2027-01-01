@@ -33,12 +33,6 @@ public sealed class AppConfig
     public int ReplaySeconds { get; set; } = 30;
     public string ReplayHotkey { get; set; } = "F8";
 
-    /// <summary>
-    /// Fragment the MP4 while writing (crash-safe) . Editors sometimes dislike
-    /// fragmented files; set false to write a regular MP4 (loses crash safety).
-    /// </summary>
-    public bool FragmentMp4 { get; set; } = true;
-
     [JsonIgnore]
     public static string ConfigPath =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Yomi", "config.json");

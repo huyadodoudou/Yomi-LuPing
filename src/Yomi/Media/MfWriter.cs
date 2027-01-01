@@ -36,7 +36,7 @@ public sealed class MfWriter : IDisposable
 
     public MfWriter(string path, IMDDXGIDeviceManagerHolder? deviceManager,
         int width, int height, int fps, int bitrateBps, bool withAudio,
-        bool useCpuSamples = false, IMFMediaType? encodedVideoType = null, bool fragmented = true,
+        bool useCpuSamples = false, IMFMediaType? encodedVideoType = null,
         bool separateAudio = false)
     {
         using var attrs = MediaFactory.MFCreateAttributes(4);
@@ -45,32 +45,19 @@ public sealed class MfWriter : IDisposable
             attrs.Set(SinkWriterAttributeKeys.D3DManager, (IUnknown)deviceManager.Manager);
             attrs.Set(SinkWriterAttributeKeys.ReadwriteEnableHardwareTransforms, 1u);
         }
-        attrs.Set(SinkWriterAttributeKeys.LowLatency, 1u);
         // The muxing work queue runs in the "Capture" MMCSS class too.
         try { attrs.Set(SinkWriterAttributeKeys.ReadwriteMmcssClass, "Capture"); } catch { }
 
-        // Prefer fragmented MP4: the file stays playable even if the app or the
-        // game crashes mid-recording. Fall back to plain MP4 if unsupported.
-        if (fragmented)
-        {
-            try
-            {
-                attrs.Set(TranscodeAttributeKeys.TranscodeContainertype, TranscodeContainerTypeGuids.Fmpeg4);
-                _writer = MediaFactory.MFCreateSinkWriterFromURL(path, null, attrs);
-                Logger.Info("Container: fragmented MP4 (crash-safe)");
-            }
-            catch (Exception ex)
-            {
-                Logger.Warn($"Fragmented MP4 not available ({ex.Message}); using plain MP4");
-                attrs.DeleteItem(TranscodeAttributeKeys.TranscodeContainertype);
-                _writer = MediaFactory.MFCreateSinkWriterFromURL(path, null, attrs);
-            }
-        }
-        else
-        {
-            _writer = MediaFactory.MFCreateSinkWriterFromURL(path, null, attrs);
-            Logger.Info("Container: plain MP4 (best editor compatibility)");
-        }
+        // Always write a standard MP4 with a complete sample table and keyframe
+        // index (stss). The Media Foundation fragmented-MP4 (FMPEG4) muxer wrote
+        // thousands of tiny fragments and an mfra containing only a single audio
+        // entry and no video random-access entries, which made players scan the
+        // whole file before resuming after a seek (the progress bar froze for a
+        // long time). A plain MP4 seeks instantly in every player and editor.
+        // Do not enable SinkWriter LowLatency either: it flushes tiny fragments
+        // and adds needless disk overhead.
+        _writer = MediaFactory.MFCreateSinkWriterFromURL(path, null, attrs);
+        Logger.Info("Container: standard MP4 (full seek index)");
 
         if (encodedVideoType is not null)
         {

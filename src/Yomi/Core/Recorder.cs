@@ -215,7 +215,7 @@ public sealed class Recorder : IDisposable
                 var writer = new MfWriter(_filePath, null, _converter.Width, _converter.Height, fps, bitrate,
                     withAudio, encodedVideoType: MediaTypes.EncodedVideo(actualCodec.ToMp4Subtype(),
                         _converter.Width, _converter.Height, fps, bitrate, _nvenc.SequenceHeader),
-                    fragmented: _config.FragmentMp4, separateAudio: separateAudio);
+                    separateAudio: separateAudio);
                 _writer = writer;
                 // The muxer must never stall the capture thread: hand packets to
                 // a dedicated writer thread through a bounded queue.
@@ -272,8 +272,7 @@ public sealed class Recorder : IDisposable
                 try
                 {
                     var writer = new MfWriter(_filePath, null, _converter.Width, _converter.Height, fps, bitrate,
-                        withAudio, encodedVideoType: _h264.OutputMediaType, fragmented: _config.FragmentMp4,
-                        separateAudio: separateAudio);
+                        withAudio, encodedVideoType: _h264.OutputMediaType, separateAudio: separateAudio);
                     _writer = writer;
                     _h264.OutputSample += sample =>
                     {
@@ -297,7 +296,7 @@ public sealed class Recorder : IDisposable
         {
             _useCpuSamples = true;
             _writer = new MfWriter(_filePath, null, _converter.Width, _converter.Height, fps, bitrate,
-                withAudio, useCpuSamples: true, fragmented: _config.FragmentMp4, separateAudio: separateAudio);
+                withAudio, useCpuSamples: true, separateAudio: separateAudio);
             _nv12CpuBuffer = new byte[_converter.Width * _converter.Height * 3 / 2];
             Logger.Warn("Using software encoder fallback (higher CPU load)");
         }
@@ -477,7 +476,7 @@ public sealed class Recorder : IDisposable
             try
             {
                 using var writer = new MfWriter(file, null, width, height, fps, bitrate, withAudio,
-                    encodedVideoType: type, fragmented: _config.FragmentMp4);
+                    encodedVideoType: type);
                 foreach (var packet in video)
                 {
                     using var sample = CreateSampleFromPacket(packet, packet.Time - start);
@@ -520,6 +519,9 @@ public sealed class Recorder : IDisposable
         sample.AddBuffer(buffer);
         sample.SampleTime = time;
         sample.SampleDuration = packet.Duration;
+        // Tell the MP4 muxer which samples are keyframes so it builds a real
+        // stss sync-sample table; otherwise seeking has no index to jump to.
+        if (packet.Keyframe) sample.Set(SampleAttributeKeys.CleanPoint, true);
         return sample;
     }
 

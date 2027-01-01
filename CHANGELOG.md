@@ -4,6 +4,50 @@
 
 ---
 
+## 0.3.8 — 2027-01-02
+
+### 中文
+
+**修复拖动进度条卡住很久**
+- 根因:此前默认写的是分段 MP4(`MFTranscodeContainerType_FMPEG4` + SinkWriter LowLatency)。
+  实际录制文件检查发现 Media Foundation 的 FMPEG4 封装器把 30 分钟录像切成了 **5577 个 moof 碎片**,
+  而 `mfra` 随机访问索引里**只有一条音频记录、没有任何视频关键帧索引**;播放器拖动进度条后只能从头
+  顺序扫描碎片找目标时间,所以会卡住很久才恢复。
+- 现在始终写**标准 MP4**:完整 `stss` 同步样本表 + `stco`/`stsz` 索引,基于是 H.264 关键帧(每 2 秒一个 IDR);
+  同时在 NVENC/回放样本上显式设置 `MFSampleExtension_CleanPoint`,确保封装器正确生成关键帧索引。
+- 移除了 `MF_SINK_WRITER_LOW_LATENCY`,让封装器按正常块写盘;移除了 `fragmentMp4` 配置项和文档里
+  “分段 MP4 崩溃安全”的说法(这个设计正是拖动卡顿的根源,旧配置里的键会被忽略)。
+- 自检新增回归断言:输出文件必须是标准 MP4(有 `moov`/`stss`,没有 `moof`)。
+
+**说明**
+- 旧版本已经录好的分段 MP4 仍然会有拖动慢的问题,重新录一段即可;正常停止的新录像都是标准 MP4。
+- 标准 MP4 的索引在停止录制时写入;录制中途强杀进程或断电可能导致当前文件不可播,正常按 F9 停止无影响。
+- 反作弊约束不变:仍然不注入、不挂钩子、不读游戏内存、不装驱动。
+
+### English
+
+**Fixed long freeze after seeking**
+- Root cause: recordings defaulted to fragmented MP4 (`MFTranscodeContainerType_FMPEG4` plus
+  SinkWriter LowLatency). Inspecting a real 30-minute recording showed Media Foundation's
+  FMPEG4 muxer split it into **5577 moof fragments**, and its `mfra` random-access index held
+  **only one audio entry and no video keyframe entries**. After dragging the progress bar,
+  players had to scan fragments from the start to find the target time, freezing for a long time.
+- Yomi now always writes a **standard MP4** with a complete `stss` sync-sample table and
+  `stco`/`stsz` index, based on H.264 IDR keyframes every 2 seconds. NVENC/replay samples set
+  `MFSampleExtension_CleanPoint` explicitly so the muxer builds a correct keyframe index.
+- Removed `MF_SINK_WRITER_LOW_LATENCY` (normal chunked writes) and removed the `fragmentMp4`
+  config option plus the old "fragmented MP4 crash-safe" claim from the docs - that design was
+  the cause of the seek freeze. Old config keys are ignored.
+- Self-test now asserts standard MP4 output (`moov`/`stss` present, no `moof`).
+
+**Notes**
+- Recordings created by older versions remain fragmented and slow to seek; record a new clip.
+- A standard MP4 writes its index when recording stops; force-killing the process or losing power
+  mid-recording can leave that in-progress file unplayable. Stopping normally with F9 is fine.
+- Anti-cheat constraints unchanged: no injection, no hooks, no game memory reads, no drivers.
+
+---
+
 ## 0.3.7 — 2027-01-02
 
 ### 中文

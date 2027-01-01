@@ -7,7 +7,7 @@
 ![platform](https://img.shields.io/badge/platform-Windows%2010%202004%2B%20%7C%2011-0078D6?style=flat-square)
 ![runtime](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)
 ![license](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-orange?style=flat-square)
-![version](https://img.shields.io/badge/version-0.3.7-da292a?style=flat-square)
+![version](https://img.shields.io/badge/version-0.3.8-da292a?style=flat-square)
 ![safe](https://img.shields.io/badge/%E4%B8%8D%E6%B3%A8%E5%85%A5%20%2F%20%E4%B8%8D%E6%8C%82%E9%92%A9%E5%AD%90%20%2F%20%E4%B8%8D%E8%AF%BB%E5%86%85%E5%AD%98-2ea44f?style=flat-square)
 
 [简体中文](#简体中文) · [English](#english) · [下载](#下载哪个) · [常见问题](#常见问题)
@@ -38,8 +38,8 @@
 
 | 文件 | 是什么 | 大小 | 适合谁 |
 |---|---|---|---|
-| **Yomi-Setup-0.3.7.exe** | 安装版 | 约 55 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
-| **Yomi-0.3.7-win-x64.zip** | 绿色版 | 约 55 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
+| **Yomi-Setup-0.3.8.exe** | 安装版 | 约 55 MB | 想"装完就像普通软件"的人:有开始菜单图标、有卸载项、能选装到哪 |
+| **Yomi-0.3.8-win-x64.zip** | 绿色版 | 约 55 MB | 不想往系统里装东西的人:解压即用,不写注册表,可放 U 盘 |
 | SHA256SUMS.txt | 校验值 | 1 KB | 想确认下载没被篡改/没下载坏的人 |
 
 两个包都是**自包含**的:里面已经带了 .NET 运行时,对方**不需要装任何东西**。
@@ -48,7 +48,7 @@
 
 #### 方式一:安装版(推荐)
 
-1. 双击 `Yomi-Setup-0.3.7.exe`。
+1. 双击 `Yomi-Setup-0.3.8.exe`。
 2. 安装位置默认是 `C:\Users\你的用户名\AppData\Local\Programs\Yomi`,想放 D 盘就点「浏览...
    」改。
    > 默认位置**不需要管理员权限**,也不会弹 UAC。请别装到 `C:\Program Files`(那里需要管理员权限,程序自己也会拒绝写入)。
@@ -124,6 +124,7 @@
 |---|---|---|
 | 录出来是黑屏 | 游戏开了"防截屏"(`WDA_EXCLUDEFROMCAPTURE`),或用了独占全屏 | 切成无边框窗口;或重启游戏后立刻开始录。程序开始前会检测并提示,不会让你录一段黑屏 |
 | 画面卡顿 / 重影 / 音画不同步 | 旧版采集池积压旧帧、初始化占用了时间线、音频 100 ms 缓冲块造成 | 0.3.7 已修复:首帧与音频共用同一时间起点、采集只取最新帧、按显示器刷新率节流、音频缓冲缩短到 20 ms。仍卡的话请录到本地 SSD、码率不要超出显卡能力,并检查丢帧数 |
+| 拖动进度条后卡住很久才动 | 旧版写的是分段 MP4(fMP4):Media Foundation 的 FMPEG4 封装器没有生成可用的视频随机访问索引(`mfra` 里只有一条音频记录),文件被切成几千个碎片,播放器只能从头扫描 | 0.3.8 改为标准 MP4,写入完整 `stss` 关键帧索引,任意拖动即时响应;同时移除了 `fragmentMp4` 配置项。旧版录出来的分段 MP4 仍会慢,重新录一段即可 |
 | 画面模糊/糊成一团 | 码率低于当前分辨率/帧率所需 | 看界面码率下方的「建议 N Mbps」,1440p 或 80 FPS 以上选 30–60 Mbps,动作多的画面可选 80 Mbps;编码选自动/HEVC 也更省码率 |
 | 游戏变卡了 | 硬件编码器不可用,退回了 CPU 编码 | 看状态栏:显示"软件编码"就是在用 CPU。更新显卡驱动通常能恢复 |
 | 没有声音 | 没勾"游戏声音",或系统没有正在使用的播放设备 | 勾上选项;确认系统默认播放设备在工作。状态栏会显示识别到几路音频 |
@@ -151,7 +152,7 @@
 - **任何第三方程序都无法 100% 保证不被误判。** 社区确实出现过误封(EA 也公开说明撤销过约 1000 个误封),风险最高的是注入式覆盖层,Yomi 刻意避开了这个形态。
 - 程序启动时会检测是否被提权;如果是以管理员身份运行,会提示你换回普通权限(提权反而采集不到普通权限的游戏窗口)。
 
-**运行时代码复查清单(0.3.7 重新核对过源码):**
+**运行时代码复查清单(0.3.8 重新核对过源码):**
 
 - 主程序 `Yomi.exe` 里**没有任何进程 API**:没有 `OpenProcess`、`ReadProcessMemory`、`WriteProcessMemory`、
   `CreateRemoteThread`、`SetWindowsHookEx`、`SendInput` / `keybd_event` / `mouse_event`。
@@ -172,6 +173,7 @@
 - **独占全屏(fullscreen exclusive)** 无法被采集,请用无边框窗口。
 - 游戏若开启防截屏,任何外部录制工具都只能得到黑屏——程序会提前检测并提示。
 - **HDR 显示目前按 SDR 录制**,画面会按 SDR 色彩保存。
+- 0.3.8 起写出的是**标准 MP4**(为的是拖动进度条即时响应),索引在按停止录制时写入;如果录制中途强制结束进程或电脑断电,正在录的那个文件可能无法播放。正常按 `F9` 停止不受影响。
 
 ### 系统要求
 
@@ -189,8 +191,8 @@ powershell -ExecutionPolicy Bypass -File tools\pack.ps1
 
 | 产物 | 说明 |
 |---|---|
-| `Yomi-Setup-0.3.7.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
-| `Yomi-0.3.7-win-x64.zip` | 绿色版 |
+| `Yomi-Setup-0.3.8.exe` | 安装版(用 .NET Framework 4.8 写的原生安装器,所以体积只有软件本身) |
+| `Yomi-0.3.8-win-x64.zip` | 绿色版 |
 | `SHA256SUMS.txt` | 两个包的 SHA256 |
 
 只编译不打包:
@@ -208,7 +210,7 @@ Yomi.exe --selftest
 静默安装(脚本化用):
 
 ```
-Yomi-Setup-0.3.7.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.8.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 静默卸载默认保留用户数据;要一并清除可加参数(脚本化用,仅删除 Yomi 自己的文件):
@@ -252,7 +254,7 @@ D3D11 像素着色器: BGRA → NV12 (BT.709 有限范围)
 硬件 H.264/HEVC/AV1 编码器 (NVENC / 硬件 MFT,异步事件驱动)
         │
         ▼
-Media Foundation SinkWriter → MP4 (H.264 + AAC 128 kbps, fragmented)
+Media Foundation SinkWriter → 标准 MP4 (H.264 + AAC 128 kbps, 完整 stss 关键帧索引)
 
 音频: WASAPI 环回(游戏声) + 麦克风 → 混音 → 48 kHz 立体声 PCM → AAC
 ```
@@ -328,8 +330,8 @@ From the [Releases](../../releases) page. Both packages contain the same program
 
 | File | What it is | Size | Who it is for |
 |---|---|---|---|
-| **Yomi-Setup-0.3.7.exe** | Installer | ~55 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
-| **Yomi-0.3.7-win-x64.zip** | Portable | ~55 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
+| **Yomi-Setup-0.3.8.exe** | Installer | ~55 MB | People who want it to behave like normal software: Start-menu entry, uninstall entry, choice of location |
+| **Yomi-0.3.8-win-x64.zip** | Portable | ~55 MB | People who do not want to install anything: unzip and run, nothing written to the registry |
 | SHA256SUMS.txt | Checksums | 1 KB | Verify a download |
 
 Both are **self-contained**: the .NET runtime is inside, nothing needs to be installed first.
@@ -338,7 +340,7 @@ Both are **self-contained**: the .NET runtime is inside, nothing needs to be ins
 
 #### Option A: installer (recommended)
 
-1. Run `Yomi-Setup-0.3.7.exe`.
+1. Run `Yomi-Setup-0.3.8.exe`.
 2. The default location is `%LOCALAPPDATA%\Programs\Yomi`; click **浏览… (Browse)** to pick another
    drive. Keep it somewhere you can write to — `C:\Program Files` needs administrator rights and the
    installer will refuse it. Any writable folder works (drive roots are refused); a manifest records
@@ -416,6 +418,7 @@ Every change is written to disk immediately; closing the window never loses sett
 |---|---|---|
 | Black video | The game marks its window `WDA_EXCLUDEFROMCAPTURE`, or is running exclusive fullscreen | Use borderless windowed; or restart the game and start recording immediately. Yomi detects this before recording and tells you |
 | Stutter / ghosting / out-of-sync audio | Older versions let the capture pool pile up stale frames, spent startup time on the timeline, and received audio in 100 ms blocks | Fixed in 0.3.7: first frame and audio share one clock origin, capture keeps only the newest frame, WGC is throttled from the display refresh rate, and audio blocks are 20 ms. If it still stutters, record to a local SSD, keep bitrate within the encoder's capability and check the dropped-frame count |
+| Seeking hangs for a long time after dragging the bar | Older builds wrote fragmented MP4 (fMP4): Media Foundation's FMPEG4 muxer produced thousands of fragments and no usable video random-access index (`mfra` contained only one audio entry), so players had to scan from the start | Fixed in 0.3.8: standard MP4 with a complete `stss` keyframe index; seeking is instant. The `fragmentMp4` config option was removed. Old recordings made by earlier versions remain fragmented and slow to seek - record a new clip |
 | Blurry / smeared picture | Bitrate too low for the chosen resolution/FPS | Use the "建议 N Mbps" hint under the bitrate box; pick 30–60 Mbps for 1440p or 80+ FPS, 80 Mbps for busy scenes, or Auto/HEVC for better quality per bit |
 | The game got slower | No hardware encoder, so encoding fell back to the CPU | Check the status line: "软件编码" means CPU encoding. Updating the GPU driver usually fixes it |
 | No audio | "Game audio" unchecked, or no active playback device | Enable it; check the default playback device. The status line shows how many audio endpoints were found |
@@ -451,6 +454,9 @@ avoids.
 - If the game enables capture protection, every external recorder gets a black frame. Yomi detects
   this up front and says so.
 - **HDR is recorded as SDR** for now.
+- Since 0.3.8 Yomi writes a **standard MP4** so seeking is instant, and the index is written when
+  you stop recording. If the process is force-killed or the PC loses power mid-recording, that
+  in-progress file may be unplayable. Stopping normally with `F9` is unaffected.
 
 ### Requirements
 
@@ -485,7 +491,7 @@ the installer, portable zip and checksums (`.github/workflows/build.yml`, releas
 Unattended install:
 
 ```
-Yomi-Setup-0.3.7.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
+Yomi-Setup-0.3.8.exe /S /D=D:\Yomi /DESKTOP=0 /RUN=0
 ```
 
 ### Where files live

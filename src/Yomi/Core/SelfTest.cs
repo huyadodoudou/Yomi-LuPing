@@ -274,11 +274,17 @@ public static class SelfTest
                     Step($"output file has content - {label}", () =>
                     {
                         var info = new FileInfo(file);
-                        var fragmented = info.Exists && info.Length < 50_000_000 &&
-                                         System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(file)).Contains("moof");
-                        sb.AppendLine($"      {file} ({info.Length:N0} bytes, fragmented={fragmented})");
                         if (!info.Exists || info.Length < 10_000)
                             throw new InvalidOperationException("output file missing or too small");
+                        // Regression guard for the seek-freeze bug: the Media
+                        // Foundation fragmented muxer produced files without a
+                        // usable video index. Recording must be a standard MP4
+                        // with a sync-sample table and no moof fragments.
+                        var text = System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(file));
+                        var standard = text.Contains("moov") && text.Contains("stss") && !text.Contains("moof");
+                        sb.AppendLine($"      {file} ({info.Length:N0} bytes, standardMp4Index={standard})");
+                        if (!standard)
+                            throw new InvalidOperationException("MP4 is fragmented or lacks a seek index");
                     });
                 }
 

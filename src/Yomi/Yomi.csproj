@@ -26,9 +26,9 @@
     <Company>Yomi</Company>
     <Description>轻量级 Apex Legends 录屏/回放工具:Windows.Graphics.Capture + GPU 零拷贝 NV12 + 硬件编码,不注入、不挂钩子、不读游戏内存。</Description>
     <Copyright>© 2026 Yomi</Copyright>
-    <Version>0.3.7</Version>
-    <FileVersion>0.3.7.0</FileVersion>
-    <InformationalVersion>0.3.7</InformationalVersion>
+    <Version>0.3.8</Version>
+    <FileVersion>0.3.8.0</FileVersion>
+    <InformationalVersion>0.3.8</InformationalVersion>
     <!-- Release ships without PDBs: smaller download, and no debug symbols in
          a binary that gets handed to other people. -->
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
